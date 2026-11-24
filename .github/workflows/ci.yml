@@ -1,0 +1,29 @@
+# The server's checks on every push to main, every pull request and by hand: the tests on
+# Node 20.12.0 (the oldest it supports) and Node 22. The tests need no network: the docs copy is
+# in the repo and the API is the typed package's mock on 127.0.0.1.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20.12.0', '22']
+    name: Node ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --version && npm --version
+      # The exact versions package.json names. @pincast/api 0.1.0 has to be on npm for this step
+      # to finish; the lockfile is added after that first publish.
+      - run: npm install --no-package-lock --no-audit --no-fund
+      - run: npm test

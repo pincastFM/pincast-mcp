@@ -1,0 +1,21 @@
+{
+  "name": "pincast-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Pincast MCP server: search the docs, look up an error code, list the apps, and read a test app's sets and collects.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@pincast/api": "0.1.0",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "docs": "node scripts/fetch-docs.mjs"
+  }
+}
