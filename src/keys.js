@@ -5,7 +5,7 @@
 // or any part of it.
 import { keyInfo } from '@pincast/api'
 
-export const MAKE_A_TEST_APP = 'To make a test app and its key, run npm create pincast my-app on your own machine, or call POST /test-apps as https://docs.pincast.fm/api-reference/test-apps/make-a-test-app-with-no-account shows.'
+export const MAKE_A_TEST_APP = 'To make a test app and its key, call start_test_app: it answers the one command to run on your own machine, npx @pincast/cli init --json, and where that command saves the key.'
 
 const where = (from) => (from === 'header' ? 'in the X-Pincast-Key header' : 'as the key argument')
 

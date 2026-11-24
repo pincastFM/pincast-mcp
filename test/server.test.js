@@ -8,7 +8,8 @@ import { createHandler, apiBase } from '../src/handler.js'
 import { VERSION } from '../src/version.js'
 import { ALL_SECRETS, KEYS, connect, startStack, textOf } from './helpers.js'
 
-const TOOLS = ['get_collects', 'get_error', 'get_set', 'list_apps', 'search_docs']
+const TOOLS = ['get_claim_link', 'get_collects', 'get_error', 'get_set', 'list_apps', 'put_set', 'record_collect', 'search_docs', 'start_test_app']
+const WRITES = ['put_set', 'record_collect']
 const noSecret = (text) => {
   for (const s of ALL_SECRETS) assert.ok(!text.includes(s), 'a key or its secret part appears')
 }
@@ -33,13 +34,13 @@ describe('with a test key in the header', () => {
     assert.match(how, /refuses live keys/)
   })
 
-  test('lists exactly the five tools, each with a described schema and read-only annotations', async () => {
+  test('lists exactly the nine tools, each with a described schema; only the two writes are not read-only', async () => {
     const { tools } = await client.listTools()
     assert.deepEqual(tools.map((t) => t.name).sort(), TOOLS)
     for (const t of tools) {
       assert.equal(t.inputSchema.type, 'object', t.name)
       assert.ok(t.description.length > 80, t.name)
-      assert.equal(t.annotations.readOnlyHint, true, t.name)
+      assert.equal(t.annotations.readOnlyHint, !WRITES.includes(t.name), t.name)
       assert.equal(t.annotations.destructiveHint, false, t.name)
       for (const [name, prop] of Object.entries(t.inputSchema.properties || {})) assert.ok(prop.description, `${t.name}.${name}`)
     }
@@ -218,7 +219,7 @@ describe('keys that are not test keys', () => {
       assert.ok(r.isError)
       assert.equal(r.structuredContent.error.code, 'key_missing')
       assert.match(textOf(r), new RegExp(`${tool} needs a test key`))
-      assert.match(textOf(r), /npm create pincast/)
+      assert.match(textOf(r), /start_test_app/)
       assert.equal(stack.mock.requests.length, 0)
     })
     test(`${tool} refuses a live key in the header even with a test key as the argument`, async () => {
@@ -291,7 +292,7 @@ describe('stateless HTTP', () => {
     const list = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     assert.equal(list.status, 200)
     assert.equal(list.headers.get('mcp-session-id'), null)
-    assert.equal((await list.json()).result.tools.length, 5)
+    assert.equal((await list.json()).result.tools.length, 9)
     const call = await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_error', arguments: { code: 'key_missing' } } })
     assert.equal((await call.json()).result.structuredContent.status, 401)
     const stale = await post({ jsonrpc: '2.0', id: 4, method: 'tools/list' }, { 'mcp-session-id': 'made-up-session' })
