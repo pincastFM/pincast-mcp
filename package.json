@@ -1,6 +1,6 @@
 {
   "name": "pincast-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Pincast MCP server: search the docs, look up an error code, list the apps, and write and read a test app's sets and collects.",
   "license": "UNLICENSED",

@@ -1,6 +1,6 @@
 # Pincast MCP server
 
-This is an MCP server for coding agents that build on Pincast. With no key at all, an agent can search the developer docs, look up the API's error codes and list the apps in Pincast's public directory. Give it a test app's key and it registers sets and cards and records collects for test people, and it can read all of that back. When the agent needs a test app, the server hands it the command that makes one and can tell it where that app's claim link went. It runs remotely over HTTP and takes test keys only, so nothing it writes is live data.
+This is an MCP server for coding agents that build on Pincast. With no key at all, an agent can search the developer docs, look up the API's error codes and list the apps in Pincast's public directory. Give it a test app's key and it registers sets and cards and records collects for test people, and it can read all of that back. When the agent needs a test app, the server hands it the command that makes one and can tell it where that app's claim link went. Sign in with your Pincast account and it also lists your own apps. It runs remotely over HTTP and takes test keys only, so nothing it writes is live data.
 
 Once it's deployed, it will run at `https://mcp.pincast.fm/mcp`. That address isn't live yet.
 
@@ -40,6 +40,24 @@ The last two answer from what the server already knows, and call nothing:
 
 Both writes go through the typed package. It puts an `Idempotency-Key` on each call, so a retry the package makes on its own can't count twice.
 
+## Your own apps, once you sign in
+
+With sign-in switched on, the server has a tenth tool:
+
+10. **`list_my_apps`** lists the apps you own on Pincast, test and live, newest first (`GET /v1/developer/apps`). It needs you signed in with your Pincast account, and it shows nobody else's apps. It only reads.
+
+The first call to it answers 401. That answer points to this server's sign-in document, and your MCP client reads it, opens id.pincast.fm in your browser, asks you to allow the `apps:read` permission, then sends the call again with a token. Claude Code needs nothing set up beforehand: id.pincast.fm reads Claude Code's own description from its address. The nine tools above keep working without signing in.
+
+What the server does with your token:
+
+- It checks the token in full: the signature against a key id.pincast.fm lists, that it's an access token, that id.pincast.fm issued it for `https://mcp.pincast.fm/mcp`, that it hasn't expired, and that it holds the permission the tool needs. A token that fails gets 401 with the reason, and one without the permission gets 403.
+- It never sends your token anywhere. To read your apps, it asks id.pincast.fm for a token of its own, made for Pincast's developer API, and names you in the `Pincast-On-Behalf-Of` header. Pincast takes that header with this server's token and with no other.
+- It never logs a token.
+
+Two settings switch sign-in on: `PINCAST_MCP_CLIENT_ID` and `PINCAST_MCP_CLIENT_SECRET`, the id and secret of the server's own machine app at id.pincast.fm. Without them the server answers exactly as before, with nine tools and no sign-in. `PINCAST_ISSUER` and `PINCAST_MCP_RESOURCE` point a local copy at another sign-in service and another address.
+
+The sign-in document (OAuth protected resource metadata) is at `/.well-known/oauth-protected-resource/mcp`, and also at `/.well-known/oauth-protected-resource`. It names this server's address, id.pincast.fm as its one sign-in service, and the `apps:read` permission.
+
 ## Why `start_test_app` makes no app
 
 Pincast limits test apps by the address that asks for them: 2 every 10 minutes from one source. If this server made the apps, every agent using it would share those 2. So the agent runs the command on its own machine, where its own address is the one that counts.
@@ -50,7 +68,7 @@ The whole claim link appears only in the answer that made the app, because Pinca
 
 ## Test keys only
 
-The server holds no key of its own. The five keyed tools take the key from the `X-Pincast-Key` header the client was set up with, or from the tool's `key` argument, which is there for an agent that made its test app during the run. When both arrive, the argument wins.
+The server holds no Pincast key of its own. The five keyed tools take the key from the `X-Pincast-Key` header the client was set up with, or from the tool's `key` argument, which is there for an agent that made its test app during the run. When both arrive, the argument wins.
 
 Every key sent has to be a test key, meaning its app id starts `test-`, as in `pck_test-k3f7x2m4qa_...`. The server refuses any other key before it calls Pincast, on reads as well as writes:
 
@@ -98,7 +116,7 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 ## How it works
 
 - **Stateless.** Every POST to `/mcp` gets a new server and transport, so there are no session ids, and the answer comes back as JSON. GET and DELETE return 405, since there's no stream to open and no session to end.
-- **Web pages can call it.** Every answer allows any origin, and the browser's OPTIONS preflight gets a 204, so an MCP client running in a web page can connect. The server sets no cookie and holds no key, so a page can only send a test key it already has.
+- **Web pages can call it.** Every answer allows any origin, and the browser's OPTIONS preflight gets a 204, so an MCP client running in a web page can connect. The server sets no cookie and holds no key, so a page can only send a test key or a token it already has.
 - **One way to the API.** Every call goes through `@pincast/api`, the typed package, at the exact version in `package.json`.
 - **The docs index** is `docs/llms-full.txt`: every docs page as Markdown in one file, copied from `https://docs.pincast.fm/llms-full.txt`. `docs/source.json` notes when it was fetched and its sha256. `npm run docs` fetches it again in one request, and the tests check the copy against that note. Search scores each section's words against the query, gives extra weight to its heading and page title, and needs no search package.
 - **Error codes** come from the typed package's list. Each code's meaning is read from the errors page in the docs copy, and its one-sentence fix lives in `src/errors.js`. If the package and the page ever disagree, a test fails.
@@ -108,9 +126,11 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 | Path | What it is |
 | :- | :- |
 | `api/mcp.js` | The Vercel function. `vercel.json` sends `/mcp` to it. |
+| `api/oauth-protected-resource.js` | The sign-in document, as a Vercel function. It answers 404 until sign-in is switched on. |
 | `server.js` | Serves the same handler on a port, for local runs and the tests. |
 | `src/handler.js` | The HTTP handler: methods, the Host check and a fresh server per request. |
-| `src/tools.js` | The nine tools and the server's instructions. |
+| `src/tools.js` | The tools and the server's instructions: nine, and `list_my_apps` with sign-in on. |
+| `src/auth.js` | Sign-in: the settings, the token check, the sign-in document and the server's own token for the developer API. |
 | `src/keys.js` | Which key a tool uses, and the refusals. |
 | `src/docs.js` | The docs copy cut into sections, and the search. |
 | `src/errors.js` | Error codes, their fixes and the lookup. |

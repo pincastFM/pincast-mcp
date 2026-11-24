@@ -3,7 +3,7 @@
   "name": "fm.pincast/mcp",
   "title": "Pincast",
   "description": "Search the Pincast docs and error codes, list apps, and write a test app's sets and collects.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "remotes": [
     {
       "type": "streamable-http",

@@ -1,15 +1,22 @@
 // The MCP server: nine tools, five that read, two that write to a test app, and two that answer
-// from what this server knows (the command that makes a test app, where its claim link went). A
-// fresh one is made for every request (the server keeps no sessions), with the X-Pincast-Key header
-// of that request, if any, and the API's base address. Every call to Pincast goes through
-// @pincast/api. Errors reach the agent as code, message and fix only; nothing here logs.
+// from what this server knows (the command that makes a test app, where its claim link went). With
+// sign-in on there is a tenth, list_my_apps, for the signed-in person's own apps. A fresh server is
+// made for every request (the server keeps no sessions), with the X-Pincast-Key header of that
+// request, if any, the person the handler checked, and the API's base address. Every keyed call to
+// Pincast goes through @pincast/api; list_my_apps calls the developer API with this server's own
+// token (src/auth.js). Errors reach the agent as code, message and fix only; nothing here logs.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { DEFAULT_BASE_URL, Pincast, PincastError, TEST_PERSON_RE, isTestPerson, keyInfo } from '@pincast/api'
 import { z } from 'zod'
 import { loadIndex, search } from './docs.js'
 import { FIXES, knownCodes, lookupError } from './errors.js'
+import { APPS_READ, ON_BEHALF_HEADER } from './auth.js'
 import { chooseKey } from './keys.js'
 import { NAME, VERSION } from './version.js'
+
+// The tools that need sign-in, and the permission each needs. The handler refuses a tools/call of
+// one without a token holding it (401 or 403), before the tool runs.
+export const SIGNED_IN_TOOLS = Object.freeze({ list_my_apps: APPS_READ })
 
 const SET_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const CARD_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$/
@@ -29,6 +36,9 @@ export const INSTRUCTIONS = [
   'Every tool that takes a key needs a test key (pck_test-...), sent in the X-Pincast-Key header or as the key argument.',
   'This server refuses live keys and holds no key of its own, so nothing it writes is live data.',
 ].join(' ')
+
+// Added to INSTRUCTIONS when sign-in is on
+export const SIGNED_IN_INSTRUCTIONS = 'list_my_apps lists the apps you own on Pincast, test and live. It needs you signed in with your Pincast account: the first call makes your MCP client sign you in at id.pincast.fm. It only reads, and it never uses a key.'
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
 const keyArg = z.string().max(512).optional()
@@ -146,8 +156,50 @@ export function claimLinkAnswer(app) {
   })
 }
 
-export function createMcpServer({ baseUrl, headerKey = null, fetch } = {}) {
-  const server = new McpServer({ name: NAME, title: 'Pincast', version: VERSION }, { instructions: INSTRUCTIONS })
+// The signed-in person's apps from GET /developer/apps, asked with this server's own token and the
+// person named in Pincast-On-Behalf-Of. The person's own token is never sent. A 401 from the API on a
+// token this server kept makes it get a new one and ask once more.
+async function myApps({ upstream, person, fetch: fetchImpl = globalThis.fetch }) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let token
+    try {
+      token = await upstream.token()
+    } catch {
+      return refused({ code: 'signin_service_unavailable', message: 'This server could not get its own token from id.pincast.fm to ask for your apps.', fix: 'Try again in a minute. Your sign-in is fine.' })
+    }
+    let res
+    try {
+      res = await fetchImpl(`${upstream.api}/developer/apps`, {
+        headers: { authorization: `Bearer ${token}`, [ON_BEHALF_HEADER.toLowerCase()]: person, accept: 'application/json', 'user-agent': `pincast-mcp/${VERSION}` },
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
+      })
+    } catch {
+      return refused({ code: 'no_answer', message: 'Pincast did not answer.', fix: 'Pincast did not answer. Try again in a minute.' })
+    }
+    let data = null
+    try { data = await res.json() } catch { data = null }
+    if (res.ok && Array.isArray(data?.apps)) return { apps: data.apps }
+    if (res.status === 401 && attempt === 0) { upstream.drop(); continue }
+    const code = typeof data?.data?.code === 'string' ? data.data.code : `http_${res.status}`
+    return refused({
+      code,
+      message: typeof data?.message === 'string' ? data.message : `Pincast answered ${res.status}.`,
+      fix: typeof data?.data?.fix === 'string' ? data.data.fix : FIXES[code] || 'Try again in a minute.',
+    })
+  }
+}
+
+const appLine = (a) => {
+  const live = a.live ? `, live as ${a.live.id}${a.live.listed ? ', listed' : ''}${a.live.reviewState ? `, review ${a.live.reviewState}` : ''}` : ''
+  return `${a.id}: ${a.name} (${a.state}${live})`
+}
+
+// signedIn: { person, clientId, scopes } from the handler's check, or null. upstream: this server's
+// own token for the developer API and its address, or null when sign-in is off.
+export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = null, upstream = null } = {}) {
+  const instructions = upstream ? `${INSTRUCTIONS} ${SIGNED_IN_INSTRUCTIONS}` : INSTRUCTIONS
+  const server = new McpServer({ name: NAME, title: 'Pincast', version: VERSION }, { instructions })
   const client = (key) => new Pincast({ key: key ?? null, baseUrl, fetch, timeoutMs: 8000, retries: 1, maxRetryWait: 5 })
   const api = String(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '')
 
@@ -344,6 +396,24 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch } = {}) {
     if (chosen.refusal) return refused(chosen.refusal)
     return claimLinkAnswer(keyInfo(chosen.key).app)
   })
+
+  if (upstream) {
+    server.registerTool('list_my_apps', {
+      title: 'List your own Pincast apps',
+      description: "List the apps you own on Pincast, newest first: each app's id (test- and 10 letters or digits), name, home address, state (test, claimed or live), when it was made, claimed and ends, and once it has gone live its live id, whether it is listed and where its review stands. Needs you signed in with your Pincast account at id.pincast.fm, with the apps:read permission; the first call makes your MCP client sign you in. Takes no key and shows nobody else's apps. Read only. Calls GET /v1/developer/apps for you.",
+      inputSchema: {},
+      annotations: { ...READ, openWorldHint: true },
+    }, async () => {
+      if (!signedIn) return refused({ code: 'signin_required', message: 'list_my_apps needs you signed in with your Pincast account.', fix: 'Sign in through your MCP client: it asks id.pincast.fm when this server answers 401.' })
+      const got = await myApps({ upstream, person: signedIn.person, fetch })
+      if (!got.apps) return got
+      const n = got.apps.length
+      const said = n
+        ? `You own ${n} app${n === 1 ? '' : 's'} on Pincast:\n${got.apps.map(appLine).join('\n')}`
+        : 'You own no apps on Pincast yet. start_test_app makes a test app, and claiming it adds it to your account.'
+      return { content: [text(said)], structuredContent: { person: signedIn.person, apps: got.apps } }
+    })
+  }
 
   return server
 }

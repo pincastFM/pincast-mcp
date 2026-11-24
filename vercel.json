@@ -7,12 +7,23 @@
     {
       "source": "/mcp",
       "destination": "/api/mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "/api/oauth-protected-resource"
     }
   ],
   "functions": {
     "api/mcp.js": {
       "includeFiles": "docs/**",
       "maxDuration": 30
+    },
+    "api/oauth-protected-resource.js": {
+      "maxDuration": 10
     }
   }
 }
