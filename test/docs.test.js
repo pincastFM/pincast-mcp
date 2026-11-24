@@ -50,9 +50,10 @@ test('parseDocs cuts pages at "# Title" plus "Source:", and sections at headings
   assert.equal(step.anchor, '1-the-small-step')
 })
 
-test('words folds plurals and keeps an error code whole and split', () => {
+test('words folds plurals and endings, and keeps an error code whole and split', () => {
   assert.deepEqual(words('The Collects of sets'), ['collect', 'set'])
-  assert.deepEqual(words('key_missing'), ['key_missing', 'key', 'missing'])
+  assert.deepEqual(words('key_missing'), ['key_missing', 'key', 'miss'])
+  assert.deepEqual(words('Collected, collecting'), ['collect', 'collect'])
   assert.equal(anchor('4. Claim your app'), '4-claim-your-app')
 })
 

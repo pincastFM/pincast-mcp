@@ -9,14 +9,14 @@ export const SOURCE_FILE = new URL('../docs/source.json', import.meta.url)
 const STOP = new Set(('a an and are as at be by can do does for from has have how i if in into is it its me my of on or ' +
   'so that the their them then there this to was what when where which who why will with you your').split(' '))
 
-// Words of a text, lowercased, with a light plural fold. A word with an underscore (an error code)
-// is kept whole and also split, so key_missing matches "key missing" and the reverse.
+// Words of a text, lowercased and folded (below). A word with an underscore (an error code)
+// is kept whole, unfolded, and also split, so key_missing matches "key missing" and the reverse.
 export function words(text) {
   const out = []
   for (const raw of String(text).toLowerCase().split(/[^a-z0-9_]+/)) {
     if (!raw) continue
-    const parts = raw.includes('_') ? [raw, ...raw.split('_')] : [raw]
-    for (const w of parts) {
+    if (raw.includes('_')) out.push(raw)
+    for (const w of raw.includes('_') ? raw.split('_') : [raw]) {
       if (w.length < 2 || STOP.has(w)) continue
       out.push(fold(w))
     }
@@ -24,9 +24,14 @@ export function words(text) {
   return out
 }
 
+// A light fold, the same for the docs and the query: plurals, and -ed and -ing endings
+// (collected and collecting both read as collect).
 function fold(w) {
+  if (/^\d/.test(w)) return w
   if (w.length > 4 && w.endsWith('ies')) return `${w.slice(0, -3)}y`
-  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) return w.slice(0, -1)
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) w = w.slice(0, -1)
+  if (w.length > 5 && w.endsWith('ing')) return w.slice(0, -3)
+  if (w.length > 4 && w.endsWith('ed') && !w.endsWith('eed')) return w.slice(0, -2)
   return w
 }
 
