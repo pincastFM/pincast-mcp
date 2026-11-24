@@ -1,0 +1,13 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "fm.pincast/mcp",
+  "title": "Pincast",
+  "description": "Search the Pincast docs and error codes, list apps, and write a test app's sets and collects.",
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.pincast.fm/mcp"
+    }
+  ]
+}
