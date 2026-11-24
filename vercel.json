@@ -1,6 +1,18 @@
 {
-  "rewrites": [{ "source": "/mcp", "destination": "/api/mcp" }],
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "iad1"
+  ],
+  "rewrites": [
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    }
+  ],
   "functions": {
-    "api/mcp.js": { "includeFiles": "docs/**" }
+    "api/mcp.js": {
+      "includeFiles": "docs/**",
+      "maxDuration": 30
+    }
   }
 }

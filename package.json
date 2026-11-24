@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
-    "node": ">=20.12"
+    "node": "22.x"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

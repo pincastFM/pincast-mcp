@@ -69,7 +69,7 @@ One line per request: the method, the path without its query string, the status 
 
 ## Run it on your machine
 
-Node 20.12 or later.
+Node 22, the version the deploy runs.
 
 ```sh
 npm install

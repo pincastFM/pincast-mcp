@@ -12,6 +12,17 @@ import { createMcpServer } from './tools.js'
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 const MAX_BODY = 256 * 1024
 
+// CORS, so an MCP client running in a web page can call the server. Any origin: the server sets
+// no cookie and holds no key, so a page can only send a test key it already has. OPTIONS answers
+// the browser's preflight with 204.
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, OPTIONS',
+  'access-control-allow-headers': 'Content-Type, Accept, Authorization, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID, X-Pincast-Key',
+  'access-control-expose-headers': 'Mcp-Protocol-Version, Mcp-Session-Id, WWW-Authenticate',
+  'access-control-max-age': '86400',
+}
+
 // The API's base address: PINCAST_API, or the address the typed package uses. It has to use
 // https, or http on this machine (for a local copy of the API, such as @pincast/api/mock).
 export function apiBase(value = globalThis.process?.env?.PINCAST_API) {
@@ -50,6 +61,8 @@ export function createHandler(options = {}) {
     if (allowedHosts && !allowedHosts.includes(hostname(req.headers.host))) {
       return rpcError(res, 403, -32000, 'This server answers only at its own address.')
     }
+    for (const [name, value] of Object.entries(CORS)) res.setHeader(name, value)
+    if (req.method === 'OPTIONS') { res.writeHead(204, { allow: 'POST, OPTIONS' }); return res.end() }
     if (req.method !== 'POST') {
       return rpcError(res, 405, -32000, 'Method not allowed. Send MCP requests as POST. This server keeps no sessions, so there is no stream to open with GET and nothing to end with DELETE.', { allow: 'POST' })
     }
