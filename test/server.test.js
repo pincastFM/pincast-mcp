@@ -233,6 +233,13 @@ describe('keys that are not test keys', () => {
     })
   }
 
+  test('a key in the query string stays out of the log', async () => {
+    const r = await fetch(`${stack.server.url}?key=${KEYS.live}`, { method: 'GET' })
+    assert.equal(r.status, 405)
+    await r.text()
+    assert.match(stack.lines.at(-1), /^GET \/mcp 405 \d+ms$/)
+  })
+
   test('the log of all that has no key', () => { noSecret(stack.lines.join('\n')) })
 })
 
