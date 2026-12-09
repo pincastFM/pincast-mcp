@@ -23,7 +23,6 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --version && npm --version
-      # The exact versions package.json names. @pincast/api 0.1.0 has to be on npm for this step
-      # to finish; the lockfile is added after that first publish.
-      - run: npm install --no-package-lock --no-audit --no-fund
+      # The exact versions package-lock.json names, @pincast/api 0.1.0 from npm included.
+      - run: npm ci --no-audit --no-fund
       - run: npm test
