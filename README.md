@@ -2,7 +2,7 @@
 
 This is an MCP server for coding agents that build on Pincast. With no key at all, an agent can search the developer docs, look up the API's error codes and list the apps in Pincast's public directory. Give it a test app's key and it registers sets and cards and records collects for test people, and it can read all of that back. When the agent needs a test app, the server hands it the command that makes one and can tell it where that app's claim link went. Sign in with your Pincast account and it also lists your own apps. It runs remotely over HTTP and takes test keys only, so nothing it writes is live data.
 
-Once it's deployed, it will run at `https://mcp.pincast.fm/mcp`. That address isn't live yet.
+It runs at `https://mcp.pincast.fm/mcp`, and the official MCP Registry lists it as `fm.pincast/mcp`.
 
 ## Add it to Claude Code
 
@@ -137,7 +137,3 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 | `docs/` | The docs copy and its source note. |
 | `scripts/fetch-docs.mjs` | `npm run docs`. |
 | `server.json` | The listing for the MCP Registry: the name `fm.pincast/mcp`, the title, the version and the remote address. |
-
-## Not done yet
-
-The Vercel project and the DNS record for `mcp.pincast.fm` come later. The lockfile waits for `@pincast/api`'s first publish to npm.
