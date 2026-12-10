@@ -12,7 +12,7 @@
 // status and the time taken. Never a header, a body, a token, a tool argument or an error's text.
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { DEFAULT_BASE_URL, KEY_HEADER } from '@pincast/api'
-import { AuthError, challenge, createUpstream, createVerifier, metadataDocument, signInSettings } from './auth.js'
+import { AuthError, OFFLINE_ACCESS, challenge, createUpstream, createVerifier, metadataDocument, signInSettings } from './auth.js'
 import { SIGNED_IN_TOOLS, createMcpServer } from './tools.js'
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
@@ -148,11 +148,13 @@ export function createHandler(options = {}) {
       }
       if (needed.length) {
         const scope = needed.join(' ')
+        // The sign-in the challenge starts also asks for offline_access, so it brings a refresh token.
+        const ask = [...needed, OFFLINE_ACCESS].join(' ')
         if (!signedIn) {
-          return refuseAuth(res, settings, new AuthError(401, null, 'This tool needs you signed in with your Pincast account. Your MCP client signs you in at id.pincast.fm when it reads this answer, then sends the call again.', { scope }))
+          return refuseAuth(res, settings, new AuthError(401, null, 'This tool needs you signed in with your Pincast account. Your MCP client signs you in at id.pincast.fm when it reads this answer, then sends the call again.', { scope: ask }))
         }
         if (!needed.every((s) => signedIn.scopes.has(s))) {
-          return refuseAuth(res, settings, new AuthError(403, 'insufficient_scope', `This tool needs the ${scope} permission, and your sign-in did not grant it. Sign in again and allow it.`, { scope }))
+          return refuseAuth(res, settings, new AuthError(403, 'insufficient_scope', `This tool needs the ${scope} permission, and your sign-in did not grant it. Sign in again and allow it.`, { scope: ask }))
         }
       }
     }

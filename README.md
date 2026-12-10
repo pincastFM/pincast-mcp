@@ -46,7 +46,7 @@ With sign-in switched on, the server has a tenth tool:
 
 10. **`list_my_apps`** lists the apps you own on Pincast, test and live, newest first (`GET /v1/developer/apps`). It needs you signed in with your Pincast account, and it shows nobody else's apps. It only reads.
 
-The first call to it answers 401. That answer points to this server's sign-in document, and your MCP client reads it, opens id.pincast.fm in your browser, asks you to allow the `apps:read` permission, then sends the call again with a token. Claude Code needs nothing set up beforehand: id.pincast.fm reads Claude Code's own description from its address. The nine tools above keep working without signing in.
+The first call to it answers 401. That answer points to this server's sign-in document, and your MCP client reads it, opens id.pincast.fm in your browser, asks you to allow the `apps:read` permission and offline access, then sends the call again with a token. Offline access gives your client a refresh token, so it renews the hour-long token on its own and you sign in once, not every hour. In Claude Code, run `/mcp` and pick `pincast` the first time. Claude Code needs nothing set up beforehand: id.pincast.fm reads Claude Code's own description from its address. The nine tools above keep working without signing in.
 
 What the server does with your token:
 
@@ -56,7 +56,7 @@ What the server does with your token:
 
 Two settings switch sign-in on: `PINCAST_MCP_CLIENT_ID` and `PINCAST_MCP_CLIENT_SECRET`, the id and secret of the server's own machine app at id.pincast.fm. Without them the server answers exactly as before, with nine tools and no sign-in. `PINCAST_ISSUER` and `PINCAST_MCP_RESOURCE` point a local copy at another sign-in service and another address.
 
-The sign-in document (OAuth protected resource metadata) is at `/.well-known/oauth-protected-resource/mcp`, and also at `/.well-known/oauth-protected-resource`. It names this server's address, id.pincast.fm as its one sign-in service, and the `apps:read` permission.
+The sign-in document (OAuth protected resource metadata) is at `/.well-known/oauth-protected-resource/mcp`, and also at `/.well-known/oauth-protected-resource`. It names this server's address, id.pincast.fm as its one sign-in service, the `apps:read` permission and `offline_access`.
 
 ## Why `start_test_app` makes no app
 

@@ -47,7 +47,7 @@ describe('sign-in on', () => {
   })
   const challengeOf = (r) => r.headers.get('www-authenticate') || ''
 
-  test('the metadata document names this server, id.pincast.fm and apps:read, at both addresses', async () => {
+  test('the metadata document names this server, id.pincast.fm, apps:read and offline_access, at both addresses', async () => {
     for (const path of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource']) {
       const r = await fetch(server.url.replace('/mcp', path))
       assert.equal(r.status, 200, path)
@@ -55,7 +55,7 @@ describe('sign-in on', () => {
       assert.deepEqual(await r.json(), {
         resource: MCP_RESOURCE,
         authorization_servers: [ISSUER_CLAIM],
-        scopes_supported: ['apps:read'],
+        scopes_supported: ['apps:read', 'offline_access'],
         bearer_methods_supported: ['header'],
         resource_name: 'Pincast',
         resource_documentation: 'https://docs.pincast.fm',
@@ -79,11 +79,11 @@ describe('sign-in on', () => {
     assert.ok(!(await docs.json()).result.isError)
   })
 
-  test('signed out, list_my_apps is refused with 401 and the pointer that starts sign-in, and nothing is asked of Pincast', async () => {
+  test('signed out, list_my_apps is refused with 401 and the pointer that starts sign-in (asking offline_access too, for a refresh token), and nothing is asked of Pincast', async () => {
     const before = { tokens: issuer.state.tokenCalls.length, api: devApi.state.requests.length }
     const r = await post(callMine)
     assert.equal(r.status, 401)
-    assert.equal(challengeOf(r), `Bearer error_description="This tool needs you signed in with your Pincast account. Your MCP client signs you in at id.pincast.fm when it reads this answer, then sends the call again.", scope="apps:read", resource_metadata="${PRM}"`)
+    assert.equal(challengeOf(r), `Bearer error_description="This tool needs you signed in with your Pincast account. Your MCP client signs you in at id.pincast.fm when it reads this answer, then sends the call again.", scope="apps:read offline_access", resource_metadata="${PRM}"`)
     const body = await r.json()
     assert.equal(body.jsonrpc, '2.0')
     assert.match(body.error.message, /signed in/)
@@ -195,7 +195,7 @@ describe('sign-in on', () => {
     for (const scope of ['', 'profile', 'apps:write']) {
       const r = await post(callMine, { token: issuer.personToken({ scope }) })
       assert.equal(r.status, 403, scope)
-      assert.match(challengeOf(r), /^Bearer error="insufficient_scope", error_description="[^"]+", scope="apps:read", resource_metadata="https:\/\/mcp\.pincast\.fm\/\.well-known\/oauth-protected-resource\/mcp"$/)
+      assert.match(challengeOf(r), /^Bearer error="insufficient_scope", error_description="[^"]+", scope="apps:read offline_access", resource_metadata="https:\/\/mcp\.pincast\.fm\/\.well-known\/oauth-protected-resource\/mcp"$/)
     }
   })
 

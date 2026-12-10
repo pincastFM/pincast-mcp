@@ -7,10 +7,13 @@
 //
 // On:
 // 1. GET /.well-known/oauth-protected-resource (and .../mcp) answers the protected resource metadata
-//    (RFC 9728): this server's address, id.pincast.fm as its one authorization server, apps:read.
+//    (RFC 9728): this server's address, id.pincast.fm as its one authorization server, apps:read and
+//    offline_access. offline_access is what makes id.pincast.fm issue a refresh token, so an MCP client
+//    renews the hour-long access token on its own instead of asking the person to sign in each hour.
 // 2. A request with no Authorization header works for every tool that takes no sign-in. A tools/call
 //    of a signed-in tool without one answers 401 with WWW-Authenticate naming the metadata document
-//    and the permission, which is what starts an MCP client's sign-in.
+//    and the permission plus offline_access, which is what starts an MCP client's sign-in. MCP clients
+//    take the challenge's scope before the metadata's, so both carry offline_access.
 // 3. Any Bearer token sent is checked in full, whatever the request: signature by a key id.pincast.fm
 //    lists, alg ES256/384/512 or RS256/384/512, typ at+jwt (RFC 9068), iss exactly the issuer, aud
 //    holding this server's address exactly, exp not passed and iat and nbf not ahead (60 s leeway),
@@ -30,7 +33,9 @@ export const ISSUER = 'https://id.pincast.fm/oidc'
 export const RESOURCE = 'https://mcp.pincast.fm/mcp'
 export const DEVELOPER_RESOURCE = 'https://api.pincast.fm/v1/developer'
 export const APPS_READ = 'apps:read'
-export const SCOPES_SUPPORTED = [APPS_READ]
+// An OIDC scope, never in an access token: it only asks id.pincast.fm for a refresh token (H885).
+export const OFFLINE_ACCESS = 'offline_access'
+export const SCOPES_SUPPORTED = [APPS_READ, OFFLINE_ACCESS]
 export const ON_BEHALF_HEADER = 'Pincast-On-Behalf-Of'
 export const METADATA_PATHS = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']
 
