@@ -90,6 +90,16 @@ function fromClientError(error) {
   return refused({ code: 'server_error', message: 'This server could not make the call.', fix: 'Try again. If it keeps failing, search_docs or the API reference has the call to make yourself.' })
 }
 
+// After init, the agent sends and reads data with the pincast command, which reads the key from .env,
+// so the key never passes through the conversation (adoption lane CR-10).
+const COMMAND_GUIDE = 'https://docs.pincast.fm/guides/pincast-command'
+const PINCAST_COMMANDS = [
+  'npx @pincast/cli sets put <file> --set <set>',
+  'npx @pincast/cli sets get <set>',
+  'npx @pincast/cli collect <set> <card>',
+  'npx @pincast/cli collects <set>',
+]
+
 // What start_test_app answers. Design 6.1: the no-account route is limited per source address,
 // so the agent makes its test app from its own machine and this server never calls the route.
 export function testAppAnswer(baseUrl, folder) {
@@ -106,9 +116,14 @@ export function testAppAnswer(baseUrl, folder) {
     `It needs Node 20.12 or later and no account. It copies a small starter app into ./${dir} (a new or empty folder), asks Pincast for one test app, writes the app's test key to ${dir}/.env, and sends the starter's set (old-town-lanterns) and one test collect for test_demo.`,
     '',
     'It prints one JSON object: ok, app.id (test- and 10 letters or digits), folder, env (the path of .env), keyIn ({ file, name: "PINCAST_KEY" }), actor (test_demo), claimUrl (the link that claims the app), api, firstRun and next.',
-    `It never prints the key. Read it from ${dir}/.env, the line PINCAST_KEY=pck_test-... The claim link is saved there too, as PINCAST_CLAIM_URL.`,
+    `It never prints the key. It saves it in ${dir}/.env as PINCAST_KEY, and the claim link there too, as PINCAST_CLAIM_URL.`,
     '',
-    'Then give the key to this server\'s other tools: as the key argument of put_set, record_collect, get_set, get_collects and get_claim_link, or once as the X-Pincast-Key header in your MCP client\'s settings for this server.',
+    `Then send and read data with the pincast command, run in ${dir}:`,
+    '',
+    ...PINCAST_COMMANDS.map((c) => `  ${c}`),
+    '',
+    `Each reads the key from .env itself, so the key never enters this conversation. Guide: ${COMMAND_GUIDE}`,
+    'In a client without a shell, the developer sets the key once as the X-Pincast-Key header in the client\'s settings for this server, and this server\'s key tools use it: put_set, record_collect, get_set, get_collects and get_claim_link.',
     '',
     `A second way, without Node: ${curl}`,
     'Its JSON answer holds the key itself (key) and the claim link (claim.url). Each appears only in that answer, so save both.',
@@ -124,6 +139,7 @@ export function testAppAnswer(baseUrl, folder) {
     claimLinkIn: { printedAs: 'claimUrl', file: `${dir}/.env`, name: 'PINCAST_CLAIM_URL' },
     prints: ['ok', 'app', 'folder', 'env', 'keyIn', 'actor', 'claimUrl', 'api', 'firstRun', 'next'],
     passKey: { argument: 'key', header: 'X-Pincast-Key' },
+    then: { folder: dir, commands: PINCAST_COMMANDS, keyFrom: `${dir}/.env`, guide: COMMAND_GUIDE },
     curl,
     api: baseUrl,
   })
@@ -307,7 +323,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('start_test_app', {
     title: 'Make a test app (the command to run)',
-    description: 'Use when you need a Pincast key to build or try something and have none yet. How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to give the key to the other tools (the key argument or the X-Pincast-Key header). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.',
+    description: 'Use when you need a Pincast key to build or try something and have none yet. How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to send and read data next with the pincast command, which reads the key from .env, so the key never enters the conversation (a client without a shell sets the X-Pincast-Key header for this server\'s key tools). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.',
     inputSchema: {
       folder: z.string().regex(FOLDER_RE, 'Send a folder name of up to 64 letters, digits, dots, _ or -, starting with a letter or digit.').optional()
         .describe('The folder the command makes the app in, new or empty, such as my-app. Default pincast-app.'),
