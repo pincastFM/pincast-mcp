@@ -137,3 +137,7 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 | `docs/` | The docs copy and its source note. |
 | `scripts/fetch-docs.mjs` | `npm run docs`. |
 | `server.json` | The listing for the MCP Registry: the name `fm.pincast/mcp`, the title, the version and the remote address. |
+
+## License
+
+MIT. Security reports: [SECURITY.md](SECURITY.md).
