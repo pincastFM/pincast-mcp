@@ -101,8 +101,6 @@ npm start
 
 `npm start` serves `http://127.0.0.1:3333/mcp`, and `PORT` and `HOST` change where it listens. On 127.0.0.1 it accepts only requests whose Host header names this machine.
 
-One catch for now: `@pincast/api` 0.1.0 isn't on npm yet, and until it is, `npm install` can't finish. Install that version from its tarball first, with npm's no-save option, so `package.json` keeps the exact version.
-
 To try it with no network, point it at the typed package's mock, which replies with the API file's own examples:
 
 ```sh
