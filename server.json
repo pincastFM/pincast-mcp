@@ -3,8 +3,12 @@
   "name": "fm.pincast/mcp",
   "title": "Pincast: cards people collect at real places",
   "description": "Card collecting for hunts, walking tours and trails: search the Pincast docs and run a test app.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "websiteUrl": "https://docs.pincast.fm",
+  "repository": {
+    "url": "https://github.com/pincastFM/pincast-mcp",
+    "source": "github"
+  },
   "icons": [
     {
       "src": "https://docs.pincast.fm/favicon.svg",
