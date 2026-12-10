@@ -136,7 +136,7 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 | `src/errors.js` | Error codes, their fixes and the lookup. |
 | `docs/` | The docs copy and its source note. |
 | `scripts/fetch-docs.mjs` | `npm run docs`. |
-| `server.json` | The listing for the MCP Registry: the name `fm.pincast/mcp`, the title, the version and the remote address. |
+| `server.json` | The listing for the MCP Registry: the name `fm.pincast/mcp`, the title, the description, the version, the docs address, the icon and the remote address. |
 
 ## License
 

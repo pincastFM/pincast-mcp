@@ -1,9 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "fm.pincast/mcp",
-  "title": "Pincast",
-  "description": "Search the Pincast docs and error codes, list apps, and write a test app's sets and collects.",
+  "title": "Pincast: cards people collect at real places",
+  "description": "Card collecting for hunts, walking tours and trails: search the Pincast docs and run a test app.",
   "version": "0.2.1",
+  "websiteUrl": "https://docs.pincast.fm",
+  "icons": [
+    {
+      "src": "https://docs.pincast.fm/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "remotes": [
     {
       "type": "streamable-http",

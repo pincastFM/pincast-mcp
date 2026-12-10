@@ -205,7 +205,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('search_docs', {
     title: 'Search the Pincast docs',
-    description: 'Search the Pincast developer docs (docs.pincast.fm): the quickstart, the guides, the concepts and the API reference for building card apps on the Placecard registry. Start here for any how-to question: making a test app, writing sets and cards, recording collects, signing people in, test and live keys, limits, going live. Answers the best matching sections with their titles, page addresses and short excerpts. Add .md to a page address for the whole page as Markdown. No key needed.',
+    description: 'Use when you need to know how to do something with Pincast or its Placecard API, before you write the code. Search the Pincast developer docs (docs.pincast.fm): the quickstart, the guides, the concepts and the API reference for building card apps on the Placecard registry. Start here for any how-to question: making a test app, writing sets and cards, recording collects, signing people in, test and live keys, limits, going live. Answers the best matching sections with their titles, page addresses and short excerpts. Add .md to a page address for the whole page as Markdown. No key needed.',
     inputSchema: {
       query: z.string().min(1).max(300).describe('What to look for, in a few words, such as "test limits", "record a collect" or "claim link".'),
       limit: z.number().int().min(1).max(10).optional().describe('How many sections to answer with, 1 to 10. Default 5.'),
@@ -224,7 +224,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('get_error', {
     title: 'Explain a Pincast error code',
-    description: 'Look up a Pincast API error code, the data.code of a refused call (such as key_missing, set_not_registered or test_limit_reached): its HTTP status, what it means, how to fix it, and the doc pages that mention it. A whole error message works too: the first code in it is looked up. An unknown code answers with every known code. No key needed.',
+    description: 'Use when a Pincast API call was refused and you have its error code or message. Look up a Pincast API error code, the data.code of a refused call (such as key_missing, set_not_registered or test_limit_reached): its HTTP status, what it means, how to fix it, and the doc pages that mention it. A whole error message works too: the first code in it is looked up. An unknown code answers with every known code. No key needed.',
     inputSchema: {
       code: z.string().min(1).max(500).describe('The error code, such as test_person_required, or the error message that carries it.'),
     },
@@ -307,7 +307,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('start_test_app', {
     title: 'Make a test app (the command to run)',
-    description: 'How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to give the key to the other tools (the key argument or the X-Pincast-Key header). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.',
+    description: 'Use when you need a Pincast key to build or try something and have none yet. How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to give the key to the other tools (the key argument or the X-Pincast-Key header). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.',
     inputSchema: {
       folder: z.string().regex(FOLDER_RE, 'Send a folder name of up to 64 letters, digits, dots, _ or -, starting with a letter or digit.').optional()
         .describe('The folder the command makes the app in, new or empty, such as my-app. Default pincast-app.'),
@@ -386,7 +386,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('get_claim_link', {
     title: "Where a test app's claim link is",
-    description: "Where the link that claims your test app was printed, and what claiming does. The link exists whole only in the answer that made the app (Pincast keeps only a hash of its code), so this tool can't fetch it again; it says where that answer put it: claimUrl in npx @pincast/cli init --json, PINCAST_CLAIM_URL in the app's .env, or claim.url from POST /test-apps. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument, to name the app; it sends nothing to Pincast. This server refuses live keys.",
+    description: "Use when the person you're building for wants the test app in their own Pincast account. Where the link that claims your test app was printed, and what claiming does. The link exists whole only in the answer that made the app (Pincast keeps only a hash of its code), so this tool can't fetch it again; it says where that answer put it: claimUrl in npx @pincast/cli init --json, PINCAST_CLAIM_URL in the app's .env, or claim.url from POST /test-apps. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument, to name the app; it sends nothing to Pincast. This server refuses live keys.",
     inputSchema: {
       key: keyArg,
     },
