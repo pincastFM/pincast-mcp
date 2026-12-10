@@ -62,7 +62,7 @@ The sign-in document (OAuth protected resource metadata) is at `/.well-known/oau
 
 Pincast limits test apps by the address that asks for them: 2 every 10 minutes from one source. If this server made the apps, every agent using it would share those 2. So the agent runs the command on its own machine, where its own address is the one that counts.
 
-The command never prints the key. It writes the key to `.env` and prints that file's path, the claim link and the app's id. The agent reads the key from `.env` and sends it as the `key` argument, or sets it once as the `X-Pincast-Key` header.
+The command never prints the key. It saves the key in `.env` as `PINCAST_KEY` and prints that file's path, the claim link and the app's id. The agent then sends and reads data with the `pincast` command (`sets put`, `sets get`, `collect` and `collects`), which reads the key from `.env` itself, so the key never enters the conversation. A client without a shell sets the key once as the `X-Pincast-Key` header, and this server's keyed tools use it.
 
 The whole claim link appears only in the answer that made the app, because Pincast keeps nothing but a hash of its code. `get_claim_link` can't fetch it again, so it tells the agent where it went: the command's `claimUrl`, and `PINCAST_CLAIM_URL` in `.env`.
 
@@ -81,7 +81,7 @@ Every key sent has to be a test key, meaning its app id starts `test-`, as in `p
 
 No refusal repeats the key or any part of it.
 
-A live key belongs on your own server, with `@pincast/api` or the `pincast` command, and never in an agent's tools. To make a test app and its key, call `start_test_app`, or run `npm create pincast my-app` on your own machine.
+A live key belongs on your own server, with `@pincast/api` or the `pincast` command, and never in an agent's tools. To make a test app and its key, run `npx @pincast/cli init <folder> --json` on your own machine (`start_test_app` answers with that command), or `npm create pincast my-app`.
 
 When Pincast itself refuses a call, the agent gets the refusal's code, message and fix, and nothing else from the error.
 
