@@ -1,8 +1,12 @@
 # Pincast MCP server
 
+[![pincastFM/pincast-mcp MCP server](https://glama.ai/mcp/servers/pincastFM/pincast-mcp/badges/score.svg)](https://glama.ai/mcp/servers/pincastFM/pincast-mcp)
+
 This is an MCP server for coding agents that build on Pincast. With no key at all, an agent can search the developer docs, look up the API's error codes and list the apps in Pincast's public directory. Give it a test app's key and it registers sets and cards and records collects for test people, and it can read all of that back. When the agent needs a test app, the server hands it the command that makes one and can tell it where that app's claim link went. Sign in with your Pincast account and it also lists your own apps. It runs remotely over HTTP and takes test keys only, so nothing it writes is live data.
 
 It runs at `https://mcp.pincast.fm/mcp`, and the official MCP Registry lists it as `fm.pincast/mcp`.
+
+Glama lists it at [glama.ai/mcp/servers/pincastFM/pincast-mcp](https://glama.ai/mcp/servers/pincastFM/pincast-mcp), where you can browse its tools and see its quality score. To try it in a browser, open [Glama's MCP inspector](https://glama.ai/mcp/inspector) and connect it to `https://mcp.pincast.fm/mcp`.
 
 ## Add it to Claude Code
 
