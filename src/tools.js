@@ -37,12 +37,19 @@ export const INSTRUCTIONS = [
   'This server refuses live keys and holds no key of its own, so nothing it writes is live data.',
 ].join(' ')
 
+const ENV_INSTRUCTIONS = INSTRUCTIONS.replace(
+  'sent in the X-Pincast-Key header or as the key argument.',
+  'set in the PINCAST_KEY environment variable or sent as the key argument.',
+)
+
 // Added to INSTRUCTIONS when sign-in is on
 export const SIGNED_IN_INSTRUCTIONS = 'list_my_apps lists the apps you own on Pincast, test and live. It needs you signed in with your Pincast account: the first call makes your MCP client sign you in at id.pincast.fm. It only reads, and it never uses a key.'
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
-const keyArg = z.string().max(512).optional()
-  .describe('Your test app\'s key, which starts pck_test-. Leave it out when the client already sends it in the X-Pincast-Key header. Live keys are refused.')
+const keyArgFor = (envKey) => z.string().max(512).optional()
+  .describe(envKey
+    ? 'Your test app\'s key, which starts pck_test-. Leave it out when PINCAST_KEY is already set in the environment. Live keys are refused.'
+    : 'Your test app\'s key, which starts pck_test-. Leave it out when the client already sends it in the X-Pincast-Key header. Live keys are refused.')
 const setArg = z.string().regex(SET_ID_RE, 'Send a set id of up to 64 characters, each a lowercase letter, a digit, _ or -, starting with a letter or digit.')
   .describe('The set id your app chose, such as central-park-trees.')
 const cardKey = z.string().regex(CARD_KEY_RE, 'Send a card key of up to 128 characters: letters, digits and : _ . or -, starting with a letter or digit.')
@@ -102,7 +109,8 @@ const PINCAST_COMMANDS = [
 
 // What start_test_app answers. Design 6.1: the no-account route is limited per source address,
 // so the agent makes its test app from its own machine and this server never calls the route.
-export function testAppAnswer(baseUrl, folder) {
+export function testAppAnswer(baseUrl, folder, keySource = 'header') {
+  const envKey = keySource === 'env'
   const dir = folder || 'pincast-app'
   const command = `npx @pincast/cli init${folder ? ` ${folder}` : ''} --json`
   const curl = `curl -X POST ${baseUrl}/test-apps`
@@ -123,7 +131,9 @@ export function testAppAnswer(baseUrl, folder) {
     ...PINCAST_COMMANDS.map((c) => `  ${c}`),
     '',
     `Each reads the key from .env itself, so the key never enters this conversation. Guide: ${COMMAND_GUIDE}`,
-    'In a client without a shell, the developer sets the key once as the X-Pincast-Key header in the client\'s settings for this server, and this server\'s key tools use it: put_set, record_collect, get_set, get_collects and get_claim_link.',
+    envKey
+      ? 'In a client without a shell, the developer sets the key once in the PINCAST_KEY environment variable in the client\'s settings for this server, and this server\'s key tools use it: put_set, record_collect, get_set, get_collects and get_claim_link.'
+      : 'In a client without a shell, the developer sets the key once as the X-Pincast-Key header in the client\'s settings for this server, and this server\'s key tools use it: put_set, record_collect, get_set, get_collects and get_claim_link.',
     '',
     `A second way, without Node: ${curl}`,
     'Its JSON answer holds the key itself (key) and the claim link (claim.url). Each appears only in that answer, so save both.',
@@ -138,7 +148,7 @@ export function testAppAnswer(baseUrl, folder) {
     keyIn: { file: `${dir}/.env`, name: 'PINCAST_KEY' },
     claimLinkIn: { printedAs: 'claimUrl', file: `${dir}/.env`, name: 'PINCAST_CLAIM_URL' },
     prints: ['ok', 'app', 'folder', 'env', 'keyIn', 'actor', 'claimUrl', 'api', 'firstRun', 'next'],
-    passKey: { argument: 'key', header: 'X-Pincast-Key' },
+    passKey: envKey ? { argument: 'key', env: 'PINCAST_KEY' } : { argument: 'key', header: 'X-Pincast-Key' },
     then: { folder: dir, commands: PINCAST_COMMANDS, keyFrom: `${dir}/.env`, guide: COMMAND_GUIDE },
     curl,
     api: baseUrl,
@@ -212,9 +222,14 @@ const appLine = (a) => {
 }
 
 // signedIn: { person, clientId, scopes } from the handler's check, or null. upstream: this server's
-// own token for the developer API and its address, or null when sign-in is off.
-export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = null, upstream = null } = {}) {
-  const instructions = upstream ? `${INSTRUCTIONS} ${SIGNED_IN_INSTRUCTIONS}` : INSTRUCTIONS
+// own token for the developer API and its address, or null when sign-in is off. keySource is
+// 'header' (HTTP default) or 'env' (stdio, where the configured key comes from PINCAST_KEY).
+export function createMcpServer({ baseUrl, headerKey = null, keySource = 'header', fetch, signedIn = null, upstream = null } = {}) {
+  const envKey = keySource === 'env'
+  const keyPlace = envKey ? 'the PINCAST_KEY environment variable' : 'the X-Pincast-Key header'
+  const keyArg = keyArgFor(envKey)
+  const baseInstructions = envKey ? ENV_INSTRUCTIONS : INSTRUCTIONS
+  const instructions = upstream ? `${baseInstructions} ${SIGNED_IN_INSTRUCTIONS}` : baseInstructions
   const server = new McpServer({ name: NAME, title: 'Pincast', version: VERSION }, { instructions })
   const client = (key) => new Pincast({ key: key ?? null, baseUrl, fetch, timeoutMs: 8000, retries: 1, maxRetryWait: 5 })
   const api = String(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '')
@@ -279,14 +294,14 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('get_set', {
     title: "Read a test app's set",
-    description: "Read one of your test app's card sets back from Pincast: its name and meta, its active cards counted by type, how many collects it has and how many people made them, and whether it lists (and why not). Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument; this server refuses live keys. Calls GET /v1/sets/{set}.",
+    description: `Read one of your test app's card sets back from Pincast: its name and meta, its active cards counted by type, how many collects it has and how many people made them, and whether it lists (and why not). Needs a test key (pck_test-...), in ${keyPlace} or the key argument; this server refuses live keys. Calls GET /v1/sets/{set}.`,
     inputSchema: {
       set: setArg,
       key: keyArg,
     },
     annotations: { ...READ, openWorldHint: true },
   }, async ({ set, key }) => {
-    const chosen = chooseKey('get_set', { header: headerKey, argument: key })
+    const chosen = chooseKey('get_set', { header: headerKey, argument: key, source: keySource })
     if (chosen.refusal) return refused(chosen.refusal)
     try {
       const data = await client(chosen.key).getSet(set)
@@ -296,7 +311,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('get_collects', {
     title: "Read a test person's cards",
-    description: "Read the cards one test person holds in a set of your test app: each card's key, type, parent, first and last collect time and count, and the counts by card type. Name the person by their test id, which starts test_ (such as test_demo); send up to three ids of the same person. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument; this server refuses live keys. For a set's totals (collects and players), use get_set. Calls GET /v1/sets/{set}/collects.",
+    description: `Read the cards one test person holds in a set of your test app: each card's key, type, parent, first and last collect time and count, and the counts by card type. Name the person by their test id, which starts test_ (such as test_demo); send up to three ids of the same person. Needs a test key (pck_test-...), in ${keyPlace} or the key argument; this server refuses live keys. For a set's totals (collects and players), use get_set. Calls GET /v1/sets/{set}/collects.`,
     inputSchema: {
       set: setArg,
       actor: z.union([z.string().max(255), z.array(z.string().max(255)).min(1).max(3)])
@@ -305,7 +320,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
     },
     annotations: { ...READ, openWorldHint: true },
   }, async ({ set, actor, key }) => {
-    const chosen = chooseKey('get_collects', { header: headerKey, argument: key })
+    const chosen = chooseKey('get_collects', { header: headerKey, argument: key, source: keySource })
     if (chosen.refusal) return refused(chosen.refusal)
     const actors = Array.isArray(actor) ? actor : [actor]
     if (!actors.every(isTestPerson)) {
@@ -323,17 +338,17 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('start_test_app', {
     title: 'Make a test app (the command to run)',
-    description: 'Use when you need a Pincast key to build or try something and have none yet. How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to send and read data next with the pincast command, which reads the key from .env, so the key never enters the conversation (a client without a shell sets the X-Pincast-Key header for this server\'s key tools). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.',
+    description: `Use when you need a Pincast key to build or try something and have none yet. How to make a Pincast test app and its test key, with no account: answers the one command to run on your own machine, npx @pincast/cli init --json, and the curl call that does the same. Says what the command prints, where it saves the key (.env, as PINCAST_KEY) and the claim link, and how to send and read data next with the pincast command, which reads the key from .env, so the key never enters the conversation (a client without a shell sets ${keyPlace} for this server's key tools). This tool makes no app itself and calls nothing: Pincast limits test apps by the address that asks, so each agent makes its own. No key needed.`,
     inputSchema: {
       folder: z.string().regex(FOLDER_RE, 'Send a folder name of up to 64 letters, digits, dots, _ or -, starting with a letter or digit.').optional()
         .describe('The folder the command makes the app in, new or empty, such as my-app. Default pincast-app.'),
     },
     annotations: { ...READ, openWorldHint: false },
-  }, async ({ folder }) => testAppAnswer(api, folder))
+  }, async ({ folder }) => testAppAnswer(api, folder, keySource))
 
   server.registerTool('put_set', {
     title: "Register or update a test app's set",
-    description: "Register a card set in your test app, or update it and its cards: the set's name and meta, and any cards to add or change. Cards are matched by key: a new key adds a card, a known key updates it, and a card left out is kept as it is (send it with status retired to retire it). A card's parent may be in the same call or already registered. One bad card fails the whole call and nothing is written. Safe to send again: an unchanged card stays unchanged. A test app holds 3 sets and 200 cards until it is claimed. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument; this server refuses live keys. Calls PUT /v1/sets/{set}.",
+    description: `Register a card set in your test app, or update it and its cards: the set's name and meta, and any cards to add or change. Cards are matched by key: a new key adds a card, a known key updates it, and a card left out is kept as it is (send it with status retired to retire it). A card's parent may be in the same call or already registered. One bad card fails the whole call and nothing is written. Safe to send again: an unchanged card stays unchanged. A test app holds 3 sets and 200 cards until it is claimed. Needs a test key (pck_test-...), in ${keyPlace} or the key argument; this server refuses live keys. Calls PUT /v1/sets/{set}.`,
     inputSchema: {
       set: setArg,
       name: z.string().min(1).max(120).describe('The set\'s name, such as Central Park Trees.'),
@@ -345,7 +360,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async ({ set, name, meta, cards, key }) => {
-    const chosen = chooseKey('put_set', { header: headerKey, argument: key })
+    const chosen = chooseKey('put_set', { header: headerKey, argument: key, source: keySource })
     if (chosen.refusal) return refused(chosen.refusal)
     const body = { name, ...(meta ? { meta } : {}), ...(cards ? { cards } : {}) }
     try {
@@ -359,7 +374,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('record_collect', {
     title: 'Record a collect for a test person',
-    description: "Record that a test person collected a card in your test app. Name the card by its key (register it first with put_set), or send the whole card to register it in the same call. The person is a test id that starts test_ (such as test_demo); any other id is refused before anything is sent. A card's parent is held through it and recorded with it. Each call without at counts one more collect, so send at to make a resend safe. A test app holds 1,000 collects until it is claimed. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument; this server refuses live keys. Calls POST /v1/sets/{set}/collects. Read it back with get_collects.",
+    description: `Record that a test person collected a card in your test app. Name the card by its key (register it first with put_set), or send the whole card to register it in the same call. The person is a test id that starts test_ (such as test_demo); any other id is refused before anything is sent. A card's parent is held through it and recorded with it. Each call without at counts one more collect, so send at to make a resend safe. A test app holds 1,000 collects until it is claimed. Needs a test key (pck_test-...), in ${keyPlace} or the key argument; this server refuses live keys. Calls POST /v1/sets/{set}/collects. Read it back with get_collects.`,
     inputSchema: {
       set: setArg,
       card: z.union([cardKey, cardSchema])
@@ -375,7 +390,7 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, async ({ set, card, actor, at, lat, lng, accuracy, key }) => {
-    const chosen = chooseKey('record_collect', { header: headerKey, argument: key })
+    const chosen = chooseKey('record_collect', { header: headerKey, argument: key, source: keySource })
     if (chosen.refusal) return refused(chosen.refusal)
     if (!isTestPerson(actor)) {
       return refused({
@@ -402,13 +417,13 @@ export function createMcpServer({ baseUrl, headerKey = null, fetch, signedIn = n
 
   server.registerTool('get_claim_link', {
     title: "Where a test app's claim link is",
-    description: "Use when the person you're building for wants the test app in their own Pincast account. Where the link that claims your test app was printed, and what claiming does. The link exists whole only in the answer that made the app (Pincast keeps only a hash of its code), so this tool can't fetch it again; it says where that answer put it: claimUrl in npx @pincast/cli init --json, PINCAST_CLAIM_URL in the app's .env, or claim.url from POST /test-apps. Needs a test key (pck_test-...), in the X-Pincast-Key header or the key argument, to name the app; it sends nothing to Pincast. This server refuses live keys.",
+    description: `Use when the person you're building for wants the test app in their own Pincast account. Where the link that claims your test app was printed, and what claiming does. The link exists whole only in the answer that made the app (Pincast keeps only a hash of its code), so this tool can't fetch it again; it says where that answer put it: claimUrl in npx @pincast/cli init --json, PINCAST_CLAIM_URL in the app's .env, or claim.url from POST /test-apps. Needs a test key (pck_test-...), in ${keyPlace} or the key argument, to name the app; it sends nothing to Pincast. This server refuses live keys.`,
     inputSchema: {
       key: keyArg,
     },
     annotations: { ...READ, openWorldHint: false },
   }, async ({ key }) => {
-    const chosen = chooseKey('get_claim_link', { header: headerKey, argument: key })
+    const chosen = chooseKey('get_claim_link', { header: headerKey, argument: key, source: keySource })
     if (chosen.refusal) return refused(chosen.refusal)
     return claimLinkAnswer(keyInfo(chosen.key).app)
   })

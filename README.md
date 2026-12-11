@@ -111,6 +111,33 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 
 `PINCAST_API` is the API's base address. It defaults to `https://api.pincast.fm/v1` and has to use https, or http on this machine.
 
+## Run it locally over stdio
+
+For a client that runs local stdio servers, install the dependencies and start `stdio.js`:
+
+```sh
+npm ci
+PINCAST_KEY=pck_test-... node stdio.js
+```
+
+`npm run -s stdio` runs the same command (`-s` keeps npm's own lines off stdout, where the client reads). Leave `PINCAST_KEY` out if you only need the tools that take no key (`search_docs`, `get_error`, `list_apps` and `start_test_app`). Like the hosted server, it takes test keys only and refuses live keys before calling Pincast. Sign-in tools (`list_my_apps`) need the hosted server.
+
+A client configuration looks like this, with `/path/to/pincast-mcp` set to your checkout:
+
+```json
+{
+  "mcpServers": {
+    "pincast": {
+      "command": "node",
+      "args": ["/path/to/pincast-mcp/stdio.js"],
+      "env": {
+        "PINCAST_KEY": "pck_test-..."
+      }
+    }
+  }
+}
+```
+
 ## How it works
 
 - **Stateless.** Every POST to `/mcp` gets a new server and transport, so there are no session ids, and the answer comes back as JSON. GET and DELETE return 405, since there's no stream to open and no session to end.
@@ -126,6 +153,7 @@ claude mcp add -t http -s local pincast-local http://127.0.0.1:3333/mcp
 | `api/mcp.js` | The Vercel function. `vercel.json` sends `/mcp` to it. |
 | `api/oauth-protected-resource.js` | The sign-in document, as a Vercel function. It answers 404 until sign-in is switched on. |
 | `server.js` | Serves the same handler on a port, for local runs and the tests. |
+| `stdio.js` | Runs the nine non-sign-in tools over stdio, reading `PINCAST_KEY` from the environment. |
 | `src/handler.js` | The HTTP handler: methods, the Host check and a fresh server per request. |
 | `src/tools.js` | The tools and the server's instructions: nine, and `list_my_apps` with sign-in on. |
 | `src/auth.js` | Sign-in: the settings, the token check, the sign-in document and the server's own token for the developer API. |

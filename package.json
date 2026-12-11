@@ -15,6 +15,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "stdio": "node stdio.js",
     "test": "node --test test/*.test.js",
     "docs": "node scripts/fetch-docs.mjs"
   }
