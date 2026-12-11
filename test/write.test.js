@@ -31,12 +31,12 @@ describe('the four M2 tools with a test key', () => {
     const { tools } = await client.listTools()
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]))
     const put = byName.put_set
-    assert.deepEqual(put.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true })
+    assert.deepEqual(put.annotations, { title: put.title, readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true })
     assert.deepEqual(put.inputSchema.required.sort(), ['name', 'set'])
     assert.equal(put.inputSchema.properties.cards.items.additionalProperties, false)
     assert.deepEqual(put.inputSchema.properties.cards.items.required.sort(), ['key', 'title', 'type'])
     const rec = byName.record_collect
-    assert.deepEqual(rec.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true })
+    assert.deepEqual(rec.annotations, { title: rec.title, readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true })
     assert.deepEqual(rec.inputSchema.required.sort(), ['actor', 'card', 'set'])
     assert.equal(rec.inputSchema.properties.card.anyOf.length, 2)
     for (const name of ['start_test_app', 'get_claim_link']) {

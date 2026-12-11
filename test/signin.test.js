@@ -74,6 +74,7 @@ describe('sign-in on', () => {
     const mine = tools.find((t) => t.name === 'list_my_apps')
     assert.match(mine.description, /signed in/)
     assert.equal(mine.annotations.readOnlyHint, true)
+    for (const t of tools) assert.equal(t.annotations.title, t.title, t.name)
     const docs = await post(callDocs)
     assert.equal(docs.status, 200)
     assert.ok(!(await docs.json()).result.isError)

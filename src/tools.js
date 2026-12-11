@@ -233,6 +233,10 @@ export function createMcpServer({ baseUrl, headerKey = null, keySource = 'header
   const server = new McpServer({ name: NAME, title: 'Pincast', version: VERSION }, { instructions })
   const client = (key) => new Pincast({ key: key ?? null, baseUrl, fetch, timeoutMs: 8000, retries: 1, maxRetryWait: 5 })
   const api = String(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '')
+  // Each tool's title also goes in its annotations, where Claude's connector directory reads it (CR-15).
+  const registerTool = server.registerTool.bind(server)
+  server.registerTool = (name, config, handler) =>
+    registerTool(name, { ...config, annotations: { title: config.title, ...config.annotations } }, handler)
 
   server.registerTool('search_docs', {
     title: 'Search the Pincast docs',

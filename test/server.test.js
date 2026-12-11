@@ -42,6 +42,8 @@ describe('with a test key in the header', () => {
       assert.ok(t.description.length > 80, t.name)
       assert.equal(t.annotations.readOnlyHint, !WRITES.includes(t.name), t.name)
       assert.equal(t.annotations.destructiveHint, false, t.name)
+      assert.ok(t.title, t.name)
+      assert.equal(t.annotations.title, t.title, t.name)
       for (const [name, prop] of Object.entries(t.inputSchema.properties || {})) assert.ok(prop.description, `${t.name}.${name}`)
     }
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]))
