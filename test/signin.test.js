@@ -259,6 +259,47 @@ describe('sign-in on', () => {
     } finally { await anon.close() }
   })
 
+  test('list_my_apps describes and passes through all four owned app states', async () => {
+    const list = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    assert.equal(list.status, 200)
+    const mine = (await list.json()).result.tools.find((t) => t.name === 'list_my_apps')
+    assert.ok(mine)
+    assert.match(mine.description, /state \(test, in_review, listed or declined\)/)
+    assert.doesNotMatch(mine.description, /claimed or live/)
+
+    const apps = [
+      { id: 'test-devapps004', name: 'Listed Walk', homeUrl: null, state: 'listed', createdAt: '2026-11-20T15:00:00.000Z', claimedAt: '2026-11-20T15:05:00.000Z', expiresAt: null, live: { id: 'listedwalk', listed: true, reviewState: 'approved', reviewRequestedAt: '2026-11-21T10:00:00.000Z', reviewedAt: '2026-11-21T12:00:00.000Z', reviewNote: null } },
+      { id: 'test-devapps003', name: 'Pending Walk', homeUrl: null, state: 'in_review', createdAt: '2026-11-20T14:00:00.000Z', claimedAt: '2026-11-20T14:05:00.000Z', expiresAt: null, live: { id: 'pendingwalk', listed: false, reviewState: 'pending', reviewRequestedAt: '2026-11-21T09:00:00.000Z', reviewedAt: null, reviewNote: null } },
+      { id: 'test-devapps002', name: 'Declined Walk', homeUrl: null, state: 'declined', createdAt: '2026-11-20T13:00:00.000Z', claimedAt: '2026-11-20T13:05:00.000Z', expiresAt: null, live: { id: 'declinedwalk', listed: false, reviewState: 'declined', reviewRequestedAt: '2026-11-20T18:00:00.000Z', reviewedAt: '2026-11-20T20:00:00.000Z', reviewNote: 'Add a home address.' } },
+      { id: 'test-devapps001', name: 'Test Trees', homeUrl: null, state: 'test', createdAt: '2026-11-20T12:00:00.000Z', claimedAt: '2026-11-20T12:05:00.000Z', expiresAt: null, live: null },
+    ]
+    const stateApi = await startDeveloperApi({ issuer, apps: { [ANA]: apps } })
+    let fresh
+    try {
+      fresh = await startSignedIn({ issuer, devApi: stateApi, mockUrl: mock.url, lines: [] })
+      const r = await fetch(fresh.url, {
+        method: 'POST',
+        headers: { ...HEADERS, authorization: `Bearer ${issuer.personToken({ sub: ANA })}` },
+        body: JSON.stringify(callMine),
+      })
+      assert.equal(r.status, 200)
+      const result = (await r.json()).result
+      assert.ok(!result.isError, textOf(result))
+      assert.deepEqual(result.structuredContent.apps, apps)
+      assert.deepEqual(result.structuredContent.apps.map((a) => a.state), ['listed', 'in_review', 'declined', 'test'])
+      assert.equal(textOf(result), [
+        'You own 4 apps on Pincast:',
+        'test-devapps004: Listed Walk (listed, live as listedwalk, listed, review approved)',
+        'test-devapps003: Pending Walk (in_review, live as pendingwalk, review pending)',
+        'test-devapps002: Declined Walk (declined, live as declinedwalk, review declined)',
+        'test-devapps001: Test Trees (test)',
+      ].join('\n'))
+    } finally {
+      await fresh?.close()
+      await stateApi.close()
+    }
+  })
+
   test('the log has one line per request and no token, secret or person', () => {
     const all = lines.join('\n')
     assert.ok(lines.length > 10)

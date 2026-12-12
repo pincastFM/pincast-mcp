@@ -435,7 +435,7 @@ export function createMcpServer({ baseUrl, headerKey = null, keySource = 'header
   if (upstream) {
     server.registerTool('list_my_apps', {
       title: 'List your own Pincast apps',
-      description: "List the apps you own on Pincast, newest first: each app's id (test- and 10 letters or digits), name, home address, state (test, claimed or live), when it was made, claimed and ends, and once it has gone live its live id, whether it is listed and where its review stands. Needs you signed in with your Pincast account at id.pincast.fm, with the apps:read permission; the first call makes your MCP client sign you in. Takes no key and shows nobody else's apps. Read only. Calls GET /v1/developer/apps for you.",
+      description: "List the apps you own on Pincast, newest first: each app's id (test- and 10 letters or digits), name, home address, state (test, in_review, listed or declined), when it was made, claimed and ends, and once it has gone live its live id, whether it is listed and where its review stands. Needs you signed in with your Pincast account at id.pincast.fm, with the apps:read permission; the first call makes your MCP client sign you in. Takes no key and shows nobody else's apps. Read only. Calls GET /v1/developer/apps for you.",
       inputSchema: {},
       annotations: { ...READ, openWorldHint: true },
     }, async () => {
