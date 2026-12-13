@@ -2,7 +2,7 @@
 
 > This file is very large and may be truncated. For an index of this content, please refer to https://docs.pincast.fm/llms.txt instead.
 
-> Build apps for real-world play on Pincast: card sets, collects and sign-in through the Placecard registry.
+> Let people collect a card at each place they find: scavenger hunts, walking tours, park and mural trails, check-in stamps and badges. One Pincast account holds a person's cards across apps. Make a test app with no account: npx @pincast/cli init.
 
 # List the apps on Pincast
 Source: https://docs.pincast.fm/api-reference/apps/list-the-apps-on-pincast
@@ -11,6 +11,263 @@ Source: https://docs.pincast.fm/api-reference/apps/list-the-apps-on-pincast
 Every app Pincast lists, with cards on Placecard or without: the featured app first while its slot runs, then every app by name. An app joins the list once Pincast has reviewed it, and leaves it when Pincast hides it or disables it. Pincast sets each app's description, icon, category, color and featured slot at the review.
 
 Public: no key needed, and a key sent is ignored (never checked, counted or logged), so a web page may call it too. The answer is the same for everyone: the edge keeps it 5 minutes, and may give a copy up to a day old while it fetches a fresh one. Every text field is plain text: escape it before you put it in a page. A HEAD request answers the same status and headers with no body.
+
+# Changelog
+Source: https://docs.pincast.fm/api-reference/changelog
+
+Dated changes to the API, the kit, the typed package, the command and the MCP server.
+
+Dates are Eastern time. An addition comes in a new minor version. In the API, a change that would break your code comes only with a new major. In a tool at 0.x it comes with a new minor, and a kit minor version can change something your code reads or your table shows. That version's entry says what changed and what to do, as [Versions](/api-reference/versioning) explains. Your code should ignore fields and values it doesn't know.
+
+## The API
+
+The calls at `https://api.pincast.fm/v1`, version 1.1.0. Before the version rule, the changes from 2026-11-17 to 2026-11-22 all came inside 1.0.0. Each release since then raises the number.
+
+### 1.1.0, 2026-12-10
+
+* `POST /test-apps` answers with `terms`, the address of the developer terms the test app runs under from its first call.
+* `meta.places` on a set is for Pincast's own apps. From any other app, `PUT /sets/{set}` refuses it with `field_invalid`.
+* The reference now says to send `at` with every collect. A collect sent again with the same `at` changes nothing. Without `at`, the registry uses its own clock, so each resend counts as another collect.
+
+### 2026-11-22
+
+* `POST /test-apps`: a test app with no account.
+* Test keys, test people and the test app limits.
+* Restricted keys, which make only the calls their abilities name.
+* A daily quota of calls for each app.
+
+### 2026-11-20
+
+`GET /apps`, the public list of apps on Pincast.
+
+### 2026-11-17
+
+The first six calls, at `https://www.pincaster.com/api/placecard/v1` with the key in `X-Placecard-Key`: register a set and its cards, read a set back, record a collect, read what a person holds, move a guest's cards to them, and link a person who signed in. With them came errors that name the field and the fix, an `Idempotency-Key` on the three writes, a limit on each key's calls a minute and a 90-day log of calls.
+
+Later that day, the address `https://api.pincast.fm/v1` and the `X-Pincast-Key` header. The older address and header keep working.
+
+## The kit
+
+`@pincast/placecard-kit`, the card table for a Vue 3 app ([guide](/guides/card-table)). It has two lines on npm: the main line, under the `latest` tag, and the 1.6 line, under `kit-1-6`, for apps that stay on 1.6.
+
+### 1.22.0, 2026-12-10
+
+A walk given as a gift: the new `gift` subpath, `@pincast/placecard-kit/gift`, the same for every app. Nothing changes until your app calls it. No face, markup or record changes.
+
+* `giftFields(input, options?)` cleans and checks a gift's From, To, contact and note fields. It returns the clean values, the contact as `email` or `phone`, and errors by field as codes (`required`, `too_long`, `not_contact`) for your app to say in its own words. Run it on the page and again on your server.
+* `smsHref` and `mailHref` build the text message and email links that send the gift. `GIFT_LIMITS` holds the lengths: 80 for a name, 255 for a contact, 600 for a note.
+* The contract now warns about slots and Vue's production build. Keep a slot's `v-for` or `v-if` out of static wrappers, or move the slot's insides into their own component. The development build hides the bug, so check such a slot on a preview build.
+
+### 1.21.0, 2026-12-10
+
+1.6.10's walking camera in `nav`, on the main line. No face, markup or record changes.
+
+* Real walking beats the route. When the walker's last 15 m of travel runs 60 degrees or more off the route ahead, the map turns to the way they're walking and the dot shows the GPS fix, not the point on the route. The route takes over again once the walker is under 40 degrees off it, or follows it again. Corners never count, so the map still turns early at a corner, and standing still keeps the map's heading. This one has no option: it applies to every walk player that uses `createNavFollower`.
+* `onRelock`, `relockMs` and `relockM` on `createNavFollower`: while your page has the camera unlocked, the follower calls `onRelock` once nobody has touched the map for `relockMs` (8 seconds) and the walker has gone `relockM` (10 m). Pass your Recenter. Unset, the follower never recenters by itself, as in 1.20.0.
+* `createMoveHeading` gives the walker's real direction from recent GPS fixes, for a page that turns the map while the follower is stopped.
+
+### 1.20.0, 2026-12-10
+
+1.6.9's route work, on the main line. Each part is off until your app uses it, and a table that uses none of them renders as in 1.19.0. No face changes.
+
+* A route hand in the order your app sets: an entry takes an optional `meta`, `handReplace` and `handSetMeta` change entries, and `useTtHand` adds `reorder`, `replace` and `setMeta`.
+* A card's `area`: the table filters by it, and groups by it once your `groups` names `area`. A table that leaves `filters.facets` unset shows an Area chip when its cards carry two or more areas.
+* A filter by your cards' `flags`. With only one flag, it's a single chip that turns on and off.
+* `dealPath` in `planner` deals a walkable route from your cards.
+* `editable` on `TtPath` lets the player reorder, swap and remove stops. On a route with vias, the controls sit on the card stops. `remove` carries a card's key, or a via's index, as in 1.8.0.
+* A filter chip takes its word from `labels` under the filter's id, so `labels.kind` renames the Kind chip.
+
+### 1.19.0, 2026-12-08
+
+Fixes to the Studio face, and three additions that do nothing until you use them. The Studio face changes in two places. The copyright line on its back no longer cuts off the tops and tails of its letters at widths from 150 to 274 px, and a held Studio card with no `find` stamps its first-find date alone, centered where the number goes. A face that sets `labels.no` to a word of its own keeps its old stamp. Every other face is unchanged.
+
+* `find: false` marks a card that's never numbered. It prints no "No.", and once held, it stamps its date alone. 1.18.0 read `false` as the number 0.
+* `openBack: true` on a Studio card that isn't held opens its back for an editor, with its stats and its story. Set it on your server, and only for an editor.
+* `TtEditorTag` is the EDITOR tag beside an editor's name on a post. The tokens `--tt-mod-editor` and `--tt-mod-editor-ink` color it.
+
+### 1.18.0, 2026-12-08
+
+The card's dynamics. Each one is off until you set it, and a card that sets none renders as it did in 1.17.0.
+
+* Photos: `imgFor` on `TtFace` and `TtCard` gives the photo's address for the size of its box, and `imgHero` loads it first. Three card fields go with it: `imgFocus` (the photo's focus point), `caption` (a chip on the photo) and `creditHref` (a link for the credit).
+* `stampIn` on `TtCard` lands the stamp as the card mounts, and `stamp()` lands it when you choose.
+* `readBack: 'all'` gives the reader every tap on the back. `keyFocus` moves focus to the first link or button after a turn by Enter or Space.
+* `TtCard` emits `turnstart` inside the person's tap, so your page can prime a sound on iOS. `useTtStory` plays a card's story and takes `turnstart` to prime it.
+* `largeText` on `TtFace` and `TtCard` sets the small type larger.
+
+### 1.17.0, 2026-12-08
+
+A card's dates in its own time zone. Give a card a `tz`, or pass `tz` in the `registry` options, and its dates print as the day in that zone. Without `tz`, every date and face is as it was.
+
+### 1.16.0, 2026-12-08
+
+The emergence: when a player reaches a stop, the card rises out of the stop's pin on the map, and goes back into it when they move on. It comes in three parts that work alone or together: `ttCardRect` in `core` places the card, `arriveCamera` in `nav` moves the map, and `TtEmerge` grows the card. A table that uses none of them renders as before.
+
+### 1.15.0, 2026-12-08
+
+Landing by linger and tap, in the `arrival` subpath. A player who stays close to a place for a few seconds, or taps its mark from nearby, lands there, and `landStep` tells your page when. A rule with no `land` takes the default numbers, and `land: false` turns landing off. The checks you already call never read `land`, so their verdicts are unchanged. Two things can still reach your code:
+
+* `placecardRule` now returns a `land` key, so code that compares its whole result sees one more key.
+* A 1.14.0 `arrivalRuleErrors` calls `land` an unknown key. If your app checks other apps' rules, move to 1.15.0 before any of them sets `land`.
+
+### 1.14.0, 2026-12-08
+
+One-tap Share, in the new `share` subpath. Its functions open the device's share sheet with a card's image as a file and a caption that ends in the card's link, and can copy the caption for apps that drop it. The kit draws no Share button, so nothing changes until your app calls them.
+
+### 1.13.0, 2026-11-29
+
+Three more planner options. `paceArrive` spaces a path's cards by the time from one arrival to the next, and `paceAddMin` takes, along a line, the card that adds the least to the trip. On `TtPath`, `headTotal` makes the summary's number the whole trip with its stops. With all three off, every plan and the markup are 1.12.0's.
+
+### 1.12.0, 2026-11-28
+
+`paceSpaced` keeps a path's cards at least a pace's distance apart. On `TtPath`, `startEmpty` lets a trip to a destination start with no card on the way, and `arriveFit` sets Arrive by's first time to now plus the planned trip, rounded up to the next quarter hour. An app that passes none of them gets what 1.11.0 gave.
+
+### 1.11.0, 2026-11-28
+
+A pace for a path's cards, and a planner that asks for the destination first.
+
+* `paceMin` on `solvePath`: at most one card for each `paceMin` minutes of the trip.
+* On `TtPath`: `whenPicker` opens the time picker on the first tap, `destinationFirst` adds a To row for the destination, and `noDestination` holds the state of its No destination box. Five new labels go with them.
+
+Each is off until you pass it, and an app that passes none gets 1.10.0's plans and markup.
+
+### 1.10.0, 2026-11-28
+
+How a transit path asks your router, with `transitAsk`. Legs shorter than its `walkUnderM` are walked on an estimate, without asking the router. With `arriveByRetry`, an Arrive by that the router finds no way to meet is asked again as a Leave at. Without `transitAsk`, the router gets the same requests as in 1.9.0.
+
+### 1.9.0, 2026-11-27
+
+The route controls after their design review. An app that uses 1.8.0's controls or the player's own stops sees these changes:
+
+* Add stop is now the last row of the stops list. The Stops row under End is gone, and `labels.stops` is still accepted but no longer read.
+* Each of the player's own stops gets its own leg, so a plan with them gives its cards different legs than 1.8.0 did. A plan without them is unchanged.
+* With a time rule picked, the summary adds a line of leave and arrive times (`labels.leaveArrive`). The line for a time that can't be met reads "Leave now · Arrive 2:40 PM", where it read "Leave now, arrive 2:40 PM".
+* Escape closes an open search before the panel.
+
+An app that passes none of 1.8.0's props, and plans with no stops of the player's own, gets what it got before.
+
+### 1.8.0, 2026-11-27
+
+The planner's route controls on `TtPath`: the mode, the time rule, a line that says when a time can't be met, the player's own stops in the list, and the rides on a transit leg. Each is off until you pass its prop, so an app that passes none renders what 1.7.0 rendered. `planner` adds the clock helpers `wallOf`, `epochOf` and `clockAt`.
+
+### 1.7.0, 2026-11-27
+
+Routing in the planner.
+
+* Two more modes, `run` and `transit`, the second through your own router. `walk` is still the default.
+* A path's time rule, `when`: leave now, leave at or arrive by. A rule that can't be met throws a `WhenError`.
+* The player's own stops, `vias`, with cards filling in between.
+* Helpers for an OpenTripPlanner 2.x server. The kit still fetches nothing.
+
+A request that names none of these plans as 1.6.2 did. Two things may need a change. `Mode` has two more members, so an exhaustive `Record<Mode, ...>` in your code fails its type check until it adds `run` and `transit`. And a 1.6.2 validator refuses a record whose mode is `run` or `transit`, so an app that checks other apps' records moves to 1.7.0 first.
+
+### 1.6.10, 2026-12-09
+
+The walking camera in `nav`, on the 1.6 line first. 1.21.0 brings it to the main line. No face, markup or record changes.
+
+* Real walking beats the route. When the walker's last 15 m of travel runs 60 degrees or more off the route ahead, the map turns to the way they're walking and the dot shows the GPS fix, not the point on the route. The route takes over again once the walker is under 40 degrees off it, or follows it again. Corners never count, so the map still turns early at a corner, and standing still keeps the map's heading. This one has no option: it applies to every walk player that uses `createNavFollower`.
+* `onRelock`, `relockMs` and `relockM` on `createNavFollower`: while your page has the camera unlocked, the follower calls `onRelock` once nobody has touched the map for `relockMs` (8 seconds) and the walker has gone `relockM` (10 m). Pass your Recenter. Unset, the follower never recenters by itself, as in 1.6.9.
+* `createMoveHeading` gives the walker's real direction from recent GPS fixes, for a page that turns the map while the follower is stopped.
+
+### 1.6.9, 2026-12-08
+
+On the 1.6 line first: 1.19.0 doesn't have these, and 1.20.0 brings them to the main line. Each is off until your app uses it, and with none of them every table and face renders as in 1.6.8.
+
+* A route hand in the order your app sets: an entry takes an optional `meta`, `handReplace` and `handSetMeta` change entries, and `useTtHand` adds `reorder`, `replace` and `setMeta`.
+* A card's `area`: the table can group and filter by it.
+* A filter by your cards' `flags`. With only one flag, it's a single chip that turns on and off.
+* `dealPath` in `planner` deals a walkable route from your cards.
+* `editable` on `TtPath` lets the player reorder, swap and remove stops.
+
+### 1.6.8, 2026-12-05
+
+1.19.0's editor parts for the 1.6 line: `openBack` on a Studio card, and `TtEditorTag` with its two tokens. With `openBack` unset, every face renders as in 1.6.7.
+
+### 1.6.7, 2026-12-05
+
+1.19.0's Studio fixes and `find: false`, for the 1.6 line. The Studio face changes as 1.19.0 says: the copyright line on the back, and the stamp of a held card with no `find`. Other faces are as they were.
+
+### 1.6.6, 2026-12-05
+
+1.18.0's card dynamics, for the 1.6 line. Each is off until you set it.
+
+### 1.6.5, 2026-12-05
+
+A card's dates in its time zone, as in 1.17.0. Without `tz`, nothing changes.
+
+### 1.6.4, 2026-12-05
+
+The emergence from 1.16.0. New parts only, so a table that uses none of them renders as before.
+
+### 1.6.3, 2026-12-04
+
+Landing by linger and tap, as in 1.15.0, and nothing else from 1.7.0 to 1.15.0. `placecardRule` returns a `land` key, and an app that checks other apps' rules moves to 1.6.3 before any of them sets `land`. No face changes.
+
+### 1.6.2, 2026-11-24
+
+Buttons in the moderation parts had been taking the size, weight and font of the text around them. Report, Hide, Restore and Retry, and the buttons in the sheet and the queue, now take their own size and weight again, in the `--tt-mod-font-label` font. A tab you haven't chosen and a switch at Off take the `--tt-mod-ink-2` color, and Retry in a failure line matches the line's size. Only `css/moderation.css` changed, and the card faces are unchanged.
+
+### 1.6.1, 2026-11-24
+
+A table with one card says "1 Card" in its head, where it said "1 Cards". The word comes from `labels.card`, and an app that sets only `labels.cards` keeps its own word at one card. The card faces are as they were.
+
+### 1.6.0, 2026-11-21
+
+The first version on npm.
+
+## The typed package
+
+`@pincast/api`, a JavaScript client for the API with TypeScript types ([guide](/guides/typed-package)).
+
+### 0.2.0, 2026-12-10
+
+Built from version 1.1.0 of the API file.
+
+* `postTestApp` returns `terms`, the address of the developer terms the test app runs under.
+* `@pincast/api/resend-queue` gives a collect it kept without `at` the time it was kept, so a collect sent again later still counts once, at the time it happened.
+* `@pincast/api/mock` answers `putSet`, `getSet`, `getCollects` and `postClaim` with the set the call named. It used to answer with the example set's name.
+
+### 0.1.0, 2026-11-24
+
+The first version on npm.
+
+## The command
+
+`@pincast/cli`, the `pincast` command ([guide](/guides/pincast-command)).
+
+### 0.3.0, 2026-12-10
+
+* `pincast init` puts two more files in every new app. `AGENTS.md` holds the section from [Brief your coding agent](/guides/agents), so a coding agent knows how the API works and what to send. `CLAUDE.md` has one line, which has Claude Code read `AGENTS.md`.
+* The starter's test mock answers each refused call with the code, field and fix the [error reference](/api-reference/errors) gives for it.
+* `pincast --help` no longer lists `webhooks sign`, because Pincast doesn't send webhooks yet. The command still works.
+
+It installs `@pincast/api` 0.2.0. create-pincast 0.3.0 came out the same day and installs this version, so `npm create pincast` makes the two new files too.
+
+### 0.2.0, 2026-12-10
+
+`pincast login`, `pincast apps` and `pincast logout`: sign in with your Pincast account and list the apps you own ([guide](/guides/pincast-command#your-own-apps)). A new exit code, 12 (`signin`), means you aren't signed in or the sign-in ended. Everything else works as in 0.1.0.
+
+### 0.1.0, 2026-11-25
+
+The first version on npm. create-pincast 0.2.0 came out the same day and installs `@pincast/cli` 0.1.0, so `npm create pincast` makes the starter app with the command's `init` code.
+
+## The MCP server
+
+The Pincast MCP server at `https://mcp.pincast.fm/mcp`, with tools for a coding agent ([guide](/guides/mcp-server)).
+
+### 0.2.2, 2026-12-10
+
+The server's listing in the MCP Registry links its source code, [pincastFM/pincast-mcp](https://github.com/pincastFM/pincast-mcp) on GitHub. The tools work as in 0.2.1.
+
+### 0.2.1, 2026-12-10
+
+* Sign-in with your Pincast account, and a tool for it, `list_my_apps`, which lists the apps you own ([guide](/guides/mcp-server#your-own-apps-once-you-sign-in)). The sign-in asks for offline access too, so your client gets a refresh token. The other tools still need no sign-in.
+* `start_test_app` answers the `pincast` commands that send and read data in the new folder. They read the key from `.env`, so the key stays out of the conversation.
+
+### 0.2.0, 2026-12-08
+
+The first version running. The official MCP Registry lists it as `fm.pincast/mcp`. No 0.1.0 came out.
+
 
 # Move a guest's cards to the person who just signed in
 Source: https://docs.pincast.fm/api-reference/claims/move-a-guests-cards-to-the-person-who-just-signed-in
@@ -128,6 +385,8 @@ The address, your key, the order of checks, retries and limits for every Placeca
 
 The Placecard registry takes eight calls. Six go from your server with your app's key. The seventh, the list of apps on Pincast, is public and needs no key. The eighth, `POST /test-apps`, needs no key or account: it makes a test app to try the others with. Each call has its own page in this section, with a request and a response to copy. They're generated from the registry's API description, an OpenAPI 3.1 file that the registry's own tests check against the code, so the pages change when the code does.
 
+The address keeps `/v1`, and inside v1 the API only adds, so code that works today keeps working. Your code should ignore fields and values it doesn't know. [Versions](/api-reference/versioning) has the rule, and the [changelog](/api-reference/changelog) has every change.
+
 ## Address and key
 
 Call `https://api.pincast.fm/v1` with your key in the `X-Pincast-Key` header:
@@ -195,13 +454,13 @@ Every call that takes a key runs its checks in this order and answers with the f
 
 1. The key: 400 when `X-Pincast-Key` and `X-Placecard-Key` both come and differ, 401 without one, 403 for a wrong, revoked, expired or disabled one.
 2. Your key's limit: 429.
-3. Your app's daily quota: 429.
-4. Whether this key may make this call: 403.
+3. Whether this key may make this call: 403.
+4. Your app's daily quota: 429.
 5. The set id: 400.
 6. The `Idempotency-Key`, when one is sent: 400.
 7. The body: 400.
 8. For a collect that sends a whole card, `sets:write`: 403.
-9. Under a test key, that each person named is a test person: 403.
+9. Under a test key, on writes that name a person (collect, claim, or link), that each person named is a test person: 403.
 10. For a collect for a signed in person, and for a claim, that person's sign-in link: 403.
 
 Every error answers with the same JSON body: see [Errors](/api-reference/errors).
@@ -224,7 +483,7 @@ Each app also has a quota of calls for the UTC day, counted across its keys:
 | Live app, not listed | 50,000 |
 | Listed app | 200,000 |
 
-Pincast can set a different quota for one app. An app Pincast set up by hand, with no owner on the dashboard, has none. Past its quota, a call answers 429 `quota_exceeded` with a `Retry-After` header, the seconds to the next UTC midnight. That refused call adds nothing to the day, and it still takes a place in the key's minute. Any other call that gets past the key check counts toward both, whatever it answers.
+Pincast can set a different quota for one app. An app Pincast set up by hand, with no owner on the dashboard, has none. Past its quota, a call answers 429 `quota_exceeded` with a `Retry-After` header, the seconds to the next UTC midnight. That refused call adds nothing to the day, and neither does a call refused before the quota check because the key may not make it. Both still take a place in the key's minute. Any call that gets past the quota check counts toward both, whatever it answers.
 
 `POST /test-apps` has two limits of its own: 2 test apps every 10 minutes from one source, and 200 unclaimed test apps a day across everyone, counted over the last 24 hours. Past the 200, the call answers 429 `test_apps_limit` with a `Retry-After` header, the seconds to wait. Past the 2, Pincast's edge answers 429 with a body of its own and no `Retry-After` header. Try again in 10 minutes.
 
@@ -276,6 +535,58 @@ Makes a test app and answers with a restricted test key and a one-time claim cod
 The key holds all six abilities and works on the six keyed calls, for this test app only and for test people only (ids that start test_), up to 60 calls a minute and 2,000 calls a day. The app holds at most 3 sets, 200 cards and 1,000 collects. The app and its key end after 7 days unless someone claims the app. To keep it, open the claim url while signed in to Pincast: the code works once, the key then keeps working with no end date, and the app can hold 20 sets, 2,000 cards and 20,000 collects. The key and the code are shown only in this answer, and Pincast stores only their hashes, so keep them safe.
 
 A test app is never listed and never counts toward anything public. Pincast's database keeps no address or other detail of who called. It takes calls at https://api.pincast.fm/v1 only: at the older address this path answers 404, with no data. Pincast limits how many test apps one source can make, and how many it makes in a day. Each call makes a new app, so this call isn't one to send again after a success.
+
+# Versions
+Source: https://docs.pincast.fm/api-reference/versioning
+
+What can change inside v1, what counts as a break, and how the version number moves.
+
+The address keeps `/v1`, and inside v1 the API only adds, so code that works today keeps working.
+
+## What can come inside v1
+
+Each of these can arrive at any time, with a dated entry in the [changelog](/api-reference/changelog):
+
+* A new call.
+* A new optional field in a request.
+* A new field in an answer.
+* A new error code.
+* A new value in a field your code reads.
+
+Your code should ignore fields and values it doesn't know. Then none of these can break it.
+
+## What counts as a break
+
+1. Removing a call, a field or an answer header.
+2. Making a request field required.
+3. Taking away a value a request field accepts, or tightening one of its limits.
+4. Changing a field's type.
+
+None of these happen inside v1. A break comes with a new address, `/v2`, and `/v1` keeps working for at least 12 months after a dated notice in the changelog.
+
+## The version number
+
+The API file's `info.version` follows semver. It's 1.1.0 today.
+
+| Change | New number |
+| :- | :- |
+| Wording only | The patch: 1.0.1 |
+| An addition | The minor: 1.1.0 |
+| A break | The major, only with `/v2` |
+
+The registry's tests hold every change to this rule. They compare the API file with the copy from its last release, and fail on a break or on a number that doesn't match the change.
+
+## The kit, the typed package, the command and the MCP server
+
+Each has its own version number.
+
+* The kit is at 1.22. A minor version can change something your code reads or your table shows, and its changelog entry says what changed and what to do. A face your app already draws changes only in a version whose entry says so. The 1.6 line, for apps that stay on 1.6, takes the main line's additions as patch versions.
+* The typed package and the command start at 0.1.0, and the MCP server at 0.2.0. While a tool is at 0.x, a change that would break your code raises the minor, from 0.1 to 0.2, with a dated entry in the changelog that says what to change. npm saves the typed package as `^0.1.0`, a range that doesn't take 0.2.0, so your app stays on 0.1 until you move it. `npx @pincast/cli` runs the newest command, so a script that needs 0.1 names it: `npx @pincast/cli@0.1`. From 1.0.0 on, each follows the API's rule.
+
+## Later
+
+Dated versions, picked for each call in a `Pincast-Version` header, are a goal for later. No date is set.
+
 
 # Your app's collection and Placecard's
 Source: https://docs.pincast.fm/concepts/collections
@@ -345,6 +656,14 @@ Pincast is what your app builds on. Today it gives you three things.
 ## Your app's collection
 
 Inside your app, a person's collection looks like your app. You read what they hold with `GET /sets/{set}/collects` and draw it with your own name, design and words. An app reads only its own sets, so this collection holds your app's cards and no one else's.
+
+## If your app already has its own sign-in
+
+Keep it. Pincast doesn't replace your accounts: id.pincast.fm can be a "connect Pincast" step inside your app, not its login.
+
+Until a person connects, your app records their collects as a guest. For a person signed in to your own accounts, your app may keep one guest token per account, so their cards stay together on every device they use. Make it a random token, store it with the account, and read it on your server. Never use your account id itself as the token.
+
+When they connect, they sign in through id.pincast.fm from your app. Your app sends their ID token to `POST /people`, then moves their guest cards to them with `POST /sets/{set}/claims`, one claim for each set. From then on their cards are under their Pincast account, and they show in Placecard. Another app still reads only its own sets, never yours. A person who never connects keeps their cards in your app. [Sign a person in](/guides/sign-in) has the code.
 
 ## Placecard, the collection across apps
 
@@ -427,14 +746,41 @@ The live app starts with no sets, so send them again with the live key. Your tes
 To have something you wrote by mistake taken out, ask at [support@pincast.fm](mailto:support@pincast.fm).
 
 
+# Example apps
+Source: https://docs.pincast.fm/examples
+
+Three small card apps made with create-pincast. Each checks in its own way that a person is at the place, then records the card with Pincast.
+
+Each example is a whole app under the MIT license. Pincast doesn't check where a person is, so each app makes that check itself, then records the card with Pincast, and the [kit's card table](/guides/card-table) shows it.
+
+* [Park trail](https://github.com/pincastFM/pincast-park-trail-example): a card at each of eight stops on a park trail. When a person taps Check in, the server checks that the phone is within 60 m of the stop.
+* [Mural walk](https://github.com/pincastFM/pincast-mural-walk-example): a card at each mural on a walk. A person types the code on the plaque beside the mural, or scans its QR code, and the server checks the code. It never asks for the phone's location.
+* [Tour stamps](https://github.com/pincastFM/pincast-tour-stamps-example): a guide holds up a QR stamp on a phone at each stop, and everyone in the group who scans it collects that stop's card. Each stamp lasts ten minutes.
+
+## Run one
+
+You need Node 20.12 or later, and no key or account.
+
+```sh theme={null}
+git clone https://github.com/pincastFM/pincast-park-trail-example
+cd pincast-park-trail-example
+npm ci
+npm run dev
+```
+
+With no key, the app never calls Pincast: the check still runs and says what it would record. To record real collects, run `npm run setup`. It makes a test app with no account and saves the key in `.env` without printing it. Each example's README has the rest, including how to try it on a phone.
+
+
 # Brief your coding agent
 Source: https://docs.pincast.fm/guides/agents
 
-A section to paste into your project's AGENTS.md, so a coding agent calls the Placecard API the right way.
+A section to paste into your project's AGENTS.md, so a coding agent calls the Placecard API the right way, or the Pincast skill to install, which carries the same rules.
 
 Most coding agents read a file called AGENTS.md at the root of a project before they write any code. Paste the section below into yours. It holds what an agent can't work out from the code alone: where the API is, where the key goes and where it must never go, and what to do with each kind of error.
 
 If your agent reads a different file, such as CLAUDE.md for Claude Code, paste it there.
+
+An app made with `npm create pincast` already has this section in its AGENTS.md, and a CLAUDE.md that has Claude Code read it.
 
 ```markdown AGENTS.md wrap theme={null}
 ## Pincast Placecard API
@@ -446,8 +792,14 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 - Read the key from the environment (`PINCAST_KEY`). It reads `pck_`, the app id, `_`, then the secret.
 - Never put the key in browser code, an app bundle, a query string, a log or the repository.
 - A key is a test key or a live key. A test key reaches only its own test app and writes only for test people, whose ids start `test_`, such as `test_demo`. A live key writes real data.
-- To get a test key, run `npm create pincast`, call `POST /test-apps`, or make one on the dashboard at https://pincast.fm/developers/dashboard. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
-- There's no API SDK and no webhooks. The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
+- To get a test key, run `npx @pincast/cli init my-app` or `npm create pincast`, call `POST /test-apps`, or make one on the dashboard at https://pincast.fm/developers/dashboard. Both commands save the key in `.env` as `PINCAST_KEY` and never print it. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
+- There are no webhooks. The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
+
+### Three tools, by where the code runs
+- While you build: the Pincast MCP server, at https://mcp.pincast.fm/mcp. With no key, it searches the docs (`search_docs`) and explains an error code (`get_error`). To make a test app, run `npx @pincast/cli init <folder> --json` on this machine (`start_test_app` answers this same command). It saves a test key in the folder's `.env` as `PINCAST_KEY` and never prints it. Then send and read data with the `pincast` command in that folder, which reads the key from `.env` itself, so the key never enters the conversation. The server's key tools (`put_set`, `record_collect`, `get_set`, `get_collects`) are for a client without a shell: the developer sets the key once as the `X-Pincast-Key` header in that client's settings for this server. A test key reaches only its own test app and test people, and the server refuses live keys. Once the developer signs in with their Pincast account (in Claude Code, `/mcp`), `list_my_apps` lists the apps they own. Guide: https://docs.pincast.fm/guides/mcp-server.
+- On the developer's machine or in CI: the `pincast` command, `npx @pincast/cli`. `init` makes a test app with no account. `sets put`, `sets get`, `collect` and `collects` send and read data with the key in `.env`. After the developer runs `pincast login`, `pincast apps` lists the apps they own. It never prints a key and never prompts, and with its JSON option it prints one JSON object. Guide: https://docs.pincast.fm/guides/pincast-command.
+- In the app's server code: the typed package, `@pincast/api`. One method for each call, the key in `X-Pincast-Key`, an `Idempotency-Key` on each write, a 429 or 503 waited out, and every failure a `PincastError` with `code`, `field` and `fix`. It refuses any key in a web page. Guide: https://docs.pincast.fm/guides/typed-package.
+- A live key goes only in the command or the package, on a machine you control. Never give one to the MCP server.
 
 ### The eight calls
 - `PUT /sets/{set}`: register a set and its cards, or update them. A card left out is kept.
@@ -463,10 +815,11 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 - A guest: `actor.id` is the app's guest token for this device, `actor.source` is `anonymous`. Never use a guest token as a person's id.
 - After a person signs in through id.pincast.fm, send their ID token to `POST /people`. Use the `person` it answers as `actor.id` with `actor.source` `logto`, and as a claim's `to`.
 - A claim's `from` is the guest token the app read on this device, never a value taken from the request. Send one claim for each set.
+- An app with its own accounts keeps them: id.pincast.fm is a step that connects Pincast. It may keep one random guest token per account of its own, stored with the account and read on its server, never the account id itself.
 - Under a test key, every person is a test person: `actor.id` starts `test_`, and `POST /people` takes `{"testPerson": "test_demo"}` in place of a token and stores nothing.
 
 ### Errors
-- Checks run in this order, and the first to fail answers: the key (401, 403, or 400 for two different keys), the key's limit (429), the app's daily quota (429), whether this key may make this call (403), the set id (400), the `Idempotency-Key` (400), the body (400), `sets:write` for a collect that sends a whole card (403), under a test key that each person named is a test person (403), a signed-in person's link (403).
+- Checks run in this order, and the first to fail answers: the key (401, 403, or 400 for two different keys), the key's limit (429), whether this key may make this call (403), the app's daily quota (429), the set id (400), the `Idempotency-Key` (400), the body (400), `sets:write` for a collect that sends a whole card (403), under a test key on writes that name a person, that each person named is a test person (403), a signed-in person's link (403).
 - Every error has the same body. Branch on `data.code`, never on `message`. `data.field` names the field at fault, and `data.fix` says what to send instead.
 - Don't resend a 4xx unchanged: fix what `data.field` names first. A 403 `person_not_signed_in` means: send `POST /people`, then send the call again. A 403 `test_person_required` means: use an id that starts `test_`. A 409 `test_limit_reached` means the test app is full: claim it or take it live.
 
@@ -476,7 +829,26 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 - Each key takes 600 calls a minute, and the key from `POST /test-apps` takes 60. On 429 `rate_limited`, 429 `quota_exceeded` or 503 `signin_check_unavailable`, wait the seconds in `Retry-After`, then send the same call once. A 500 is safe to send again later.
 ```
 
+To give your agent tools as well as rules, add the [Pincast MCP server](/guides/mcp-server).
+
 The section changes when the API does. When your agent hits a call or a field it doesn't know, the [API reference](/api-reference/introduction) has the current answer, and the [Errors](/api-reference/errors) page has every code.
+
+## Install the Pincast skill
+
+The Pincast skill carries these same rules, and your agent loads it whenever a task calls for Pincast. The `skills` command installs it for the agent you use, such as Claude Code, Codex or Cursor:
+
+```sh theme={null}
+npx skills add pincastFM/pincast-skills
+```
+
+In Claude Code, the Pincast plugin installs the skill and the [MCP server](/guides/mcp-server) together:
+
+```sh theme={null}
+claude plugin marketplace add pincastFM/pincast-skills
+claude plugin install pincast@pincast
+```
+
+To see the rules in working code, start from one of the [example apps](/examples).
 
 
 # Show the kit's card table
@@ -891,7 +1263,7 @@ The review looks at six things:
 
 1. **Your sets.** Every address is https: the home page, the icon and each card's link. A card's link goes where the card says it goes. Your sets name no checkout of their own, and no card sends a person onto private property or into danger.
 2. **Card text and images.** The text is accurate, lawful and honest about what the card is. The review notes where each image is hosted and its license, and looks for a credit wherever a license asks for one. If people post images or AI writes text, the review asks how your app checks them.
-3. **Sign-in.** It runs through id.pincast.fm on your app's own client. It asks only for what your app uses, and the consent screen names your app. Your app sends each person's ID token to `POST /people`, guests keep guest ids, and their cards move to them when they sign in. [Sign a person in](/guides/sign-in) has the steps.
+3. **Sign-in, if your app has it.** An app where everyone plays as a guest needs no sign-in client to go live. If yours signs people in, sign-in runs through id.pincast.fm on your app's own client. It asks only for what your app uses, and the consent screen names your app. Your app sends each person's ID token to `POST /people`, guests keep guest ids, and their cards move to them when they sign in. [Sign a person in](/guides/sign-in) has the steps.
 4. **Your privacy page.** It exists and your app links to it. It says what location your app collects, why, how long it keeps it and how a person asks for it to be deleted. It names Pincast or Placecard as a place collects go, and it matches what your app does.
 5. **Location.** Your app doesn't sell, rent or give away location or collects, and sends nothing to data brokers or ad networks. The review asks what your app sends the registry (the card's place only, or a person's position too), how long it keeps raw coordinates, and how a person stops precise location. Your app never follows a person or guesses from their visits what they haven't told it.
 6. **Age.** Whether your app is aimed at schools or at children under 13.
@@ -989,6 +1361,282 @@ Placecard shows a card as a card when it's active, its type isn't `experience` (
 [Write a set and its cards](/guides/sets-and-cards) covers `meta.listed`, parents and retiring a card.
 
 
+# The Pincast MCP server
+Source: https://docs.pincast.fm/guides/mcp-server
+
+Tools for your coding agent: search these docs, explain an error code, and write and read a test app's sets and collects.
+
+The Pincast MCP server gives a coding agent tools for building on Pincast. It searches these docs, explains an error code, lists the apps on Pincast, and registers and reads a test app's sets and collects. It takes test keys only, so nothing an agent writes through it is live data. Once you sign in with your Pincast account, it also lists the apps you own.
+
+The server runs at `https://mcp.pincast.fm/mcp`, over MCP's Streamable HTTP transport, and the official MCP Registry lists it as `fm.pincast/mcp`. It holds no key of its own and keeps no sessions. Glama's directory lists it too: [Pincast on Glama](https://glama.ai/mcp/connectors/fm.pincast/mcp).
+
+## Add it to Claude Code
+
+```sh theme={null}
+claude mcp add -t http -s user pincast https://mcp.pincast.fm/mcp
+```
+
+`-t http` picks the HTTP transport. With `-s` as above, the server is there in every project on your machine. Leave `-s` off to add it to this project only.
+
+To send your test app's key with every call, add it as a header:
+
+```sh theme={null}
+claude mcp add -t http -s user pincast https://mcp.pincast.fm/mcp -H "X-Pincast-Key: pck_test-..."
+```
+
+An agent that makes its own test app during the run needs no header: it sends and reads data with the `pincast` command, which reads the key from `.env`, as [below](#how-an-agent-gets-a-test-key). The header is for a client without a shell.
+
+To add the server and the Pincast skill in one install, use the Pincast plugin. The [skill](/guides/agents#install-the-pincast-skill) gives your agent the rules for calling the API before it writes any code.
+
+```sh theme={null}
+claude plugin marketplace add pincastFM/pincast-skills
+claude plugin install pincast@pincast
+```
+
+The plugin can send your test app's key in the same header. To set it, run `/plugin configure pincast@pincast` in Claude Code. Leave it empty and the agent uses the `pincast` command, which reads the key from `.env`.
+
+## Other clients
+
+A client that speaks MCP's Streamable HTTP transport uses the same address. In a project's `.mcp.json`, which Claude Code also reads, the entry looks like this:
+
+```json .mcp.json theme={null}
+{
+  "mcpServers": {
+    "pincast": {
+      "type": "http",
+      "url": "https://mcp.pincast.fm/mcp",
+      "headers": { "X-Pincast-Key": "pck_test-..." }
+    }
+  }
+}
+```
+
+Leave `headers` out to have the agent pass the key with each call. Another client keeps its servers in settings of its own: give it the same address, and the same header if you want one.
+
+## The tools
+
+| Tool | Key | What it does |
+| :- | :- | :- |
+| `search_docs` | None | Searches these docs and answers the best sections, each with its title, its address and a short excerpt |
+| `get_error` | None | Takes an error code, or a whole error message, and answers its status, what it means, its fix and the pages that mention it. A code it doesn't know gets the list of every code |
+| `list_apps` | None | Lists the apps in Pincast's public directory, from `GET /apps` |
+| `start_test_app` | None | Answers the command that makes a test app on the agent's own machine. It calls nothing |
+| `put_set` | Test | Registers a set or updates it, with any cards to add or change, through `PUT /sets/{set}` |
+| `record_collect` | Test | Records that a test person collected a card, through `POST /sets/{set}/collects` |
+| `get_set` | Test | Reads a set back: its name and meta, its active cards by type, its collects and players, and whether it lists |
+| `get_collects` | Test | Reads the cards one test person holds in a set |
+| `get_claim_link` | Test | Says where the test app's claim link was printed and what claiming does. It calls nothing |
+| `list_my_apps` | Sign-in | Lists the apps you own, test and live, newest first. It shows nobody else's apps |
+
+The two writes go through the [typed package](/guides/typed-package), which puts an `Idempotency-Key` on each call, so a retry it makes on its own can't count twice. A `record_collect` call without `at` counts one more collect each time, so an agent that sends one again should send `at`.
+
+## Your own apps, once you sign in
+
+`list_my_apps` needs you signed in with your Pincast account. The other tools work without it.
+
+In Claude Code, run `/mcp`, pick `pincast` and sign in. Your browser opens id.pincast.fm, where you sign in and allow "See the apps you own" (`apps:read`). In another client, use its own way of signing in to an MCP server, with the same address.
+
+Each sign-in token lasts an hour. The sign-in also asks for offline access, which gives your client a refresh token, so it can get a new token without sending you back to the browser. If a call says you need to sign in, run `/mcp` again.
+
+Your token stays with this server. It never sends the token on, and to read your apps it asks id.pincast.fm for a token of its own. `list_my_apps` only reads.
+
+## How an agent gets a test key
+
+Pincast limits test apps by the address that asks: one source can make 2 every 10 minutes. If the server made them, every agent using it would share those 2. So `start_test_app` makes no app. It hands the agent a command to run on its own machine, where the agent's own address counts:
+
+1. The agent calls `start_test_app`, with a folder name if it wants one.
+2. It runs the command the tool answers, `npx @pincast/cli init <folder> --json`. The command copies the starter app into the folder, makes the test app, saves its key in the folder's `.env`, and prints [one JSON object](/guides/pincast-command#json-output). It never prints the key.
+3. It sends and reads data with the [`pincast` command](/guides/pincast-command) in that folder: `sets put`, `sets get`, `collect` and `collects`. The command reads the key from `.env` itself, so the key never enters the agent's conversation.
+
+The agent needs permission to run `npx`. A test key reaches only its own test app and test people, and this server refuses live keys.
+
+In a client without a shell, the developer runs the command and sets the key once as the `X-Pincast-Key` header in the client's settings for this server. The agent then uses `put_set`, `record_collect`, `get_set`, `get_collects` and `get_claim_link`. Each of them also takes the key as its `key` argument, which puts the key in the conversation; when a header and an argument both carry a test key, the argument is used. The tool also answers a way without Node, `curl -X POST https://api.pincast.fm/v1/test-apps`, whose answer holds the key itself.
+
+The claim link is printed once, as `claimUrl`, and saved in `.env` as `PINCAST_CLAIM_URL`. Pincast keeps only a hash of its code, so `get_claim_link` can't fetch the link again. It says where the link went and what claiming does. A test app ends after 7 days unless someone claims it: [Test and live](/concepts/test-and-live) has the rest.
+
+## Test keys only
+
+The server refuses every key that isn't a test key, on reads as well as writes, before it calls Pincast. A test key's app id starts `test-`, as in `pck_test-k3f7x2m4qa_...`.
+
+That makes one rule you can check: this server never holds a live key. The key an agent uses ends up in its transcript once it reads `.env`, and a test key there reaches only a test app and test people. A live key belongs on your own server, with the [typed package](/guides/typed-package) or the [`pincast` command](/guides/pincast-command).
+
+| Code | When |
+| :- | :- |
+| `key_missing` | A tool that needs a key got none. The answer points at `start_test_app` |
+| `key_invalid` | The key doesn't read as a Pincast key |
+| `live_key_refused` | A live key came, in the header or the argument. It refuses the call even when the argument holds a test key |
+| `test_person_required` | `get_collects` or `record_collect` named a person whose id doesn't start `test_` |
+
+No refusal repeats the key or any part of it. When Pincast itself refuses a call, the agent gets the refusal's code, message and fix.
+
+## What no tool does
+
+* Record a collect for a real person, or with a live key.
+* Ask for a review, or take an app live.
+* Make, replace or revoke a key.
+* Read or change anything about payouts.
+
+Those stay with you: on the [dashboard](https://pincast.fm/developers/dashboard), or on your own server with a live key.
+
+## Two limits
+
+* `get_collects` reads one person at a time. The API has no call that lists a set's collects across people, so the tool takes one test person's id, or up to three ids of the same person. For a set's totals, `get_set` has its collects and players.
+* `get_set` answers counts, not cards: the active cards by type, the collects and the players. No call lists a set's cards one by one.
+
+## What it logs
+
+One line for each request: the method, the path without its query string, the status and the time taken. Never a header, a body, a tool's arguments, a key, a sign-in token or an error's text.
+
+
+# The pincast command
+Source: https://docs.pincast.fm/guides/pincast-command
+
+Make a test app and send sets and collects from your terminal.
+
+`pincast` is a command for your terminal, and it runs on Node 20.12 or later. It makes a test app with no account, and it sends and reads sets and collects with your key. Signed in with your Pincast account, it also lists the apps you own.
+
+Its `sets`, `collect` and `collects` commands call the API through the [typed package](/guides/typed-package), the same client your server's code can use. The [Pincast MCP server](/guides/mcp-server) gives a coding agent the `init` command, so the agent makes its own test app.
+
+## Install
+
+Run it once with `npx`:
+
+```sh theme={null}
+npx @pincast/cli init my-app
+```
+
+Or install it and run `pincast`:
+
+```sh theme={null}
+npm install -g @pincast/cli
+```
+
+## Make a test app
+
+```sh theme={null}
+pincast init my-app
+```
+
+The folder has to be new or empty, and with no name given the app goes in `pincast-app`. You don't need an account. In order, the command:
+
+1. Copies the starter app, Lantern Walk, into the folder.
+2. Asks Pincast for one test app.
+3. Saves the key in `.env`, with the test person `test_demo` and your claim link. Only your account can read that file, and git ignores it.
+4. Puts the app's id in `shared/app.js`.
+5. Sends the starter's set and one collect for `test_demo`, so the app's first screen shows a real card.
+6. Prints the claim link and the steps that start the app.
+
+You still get your app when the set or the collect doesn't go through. The command says which one is missing and prints the `curl` commands that send it, and it never makes a second test app on its own. `npm create pincast` runs this same code.
+
+The app ends after 7 days unless you claim it, by opening the claim link while signed in to Pincast. [Test and live](/concepts/test-and-live) has the rules for test apps.
+
+## Your key
+
+Every command but `init` reads the key from `PINCAST_KEY`, either in the environment or in `.env` in the folder you run it from. `--env-file <file>` names another file. When both hold a key, the one in the environment wins.
+
+No option takes the key, because a command line ends up in your shell history. The command never prints a key either: anything shaped like one shows as `[key hidden]`, in text and in JSON.
+
+To point the command at another copy of the API, use `--api <address>` or `PINCAST_API`. The address has to use https, or http on your own machine.
+
+## Sets
+
+Register a set from a JSON file, or update one:
+
+```sh theme={null}
+pincast sets put data/set.json --set old-town-lanterns
+```
+
+The set's id comes from `--set`, or from an `id` in the file. To read a set back:
+
+```sh theme={null}
+pincast sets get old-town-lanterns
+```
+
+## Collects
+
+Record a collect:
+
+```sh theme={null}
+pincast collect old-town-lanterns lantern:ferry-steps
+```
+
+Read the cards a person holds in a set:
+
+```sh theme={null}
+pincast collects old-town-lanterns
+```
+
+Both use a test person unless you name one with `--person`. That's `PINCAST_ACTOR` from `.env` when it starts with `test_`, and `test_demo` when it doesn't. A test key collects only for test people. `--source` is `anonymous` (the default) or `logto`.
+
+A live key writes real data, so `collect` refuses one unless you add `--live`. With a live key, name the person with `--person`.
+
+## Your own apps
+
+```sh theme={null}
+pincast login
+pincast apps
+```
+
+`pincast login` prints an address and a code. Open the address in any browser, sign in to your Pincast account and confirm the code. The command waits until you do, then keeps the sign-in in `~/.config/pincast/session.json`, a file only your account can read. `PINCAST_SESSION_FILE` names another file.
+
+`pincast apps` lists the apps you own, test and live, and nobody else's: each app's id, its name, its state and, once it's live, its live app's id. `pincast logout` ends the sign-in at id.pincast.fm and removes the file.
+
+The command never prints a token. The sign-in asks only to see the apps you own, and the command renews it on its own. When it ends, `pincast apps` exits with 12 and you run `pincast login` again. Sets and collects still use the key in `PINCAST_KEY`.
+
+## JSON output
+
+Add `--json` to any command and it prints one JSON object on stdout, with nothing on stderr. The one exception is `pincast login --json`, which writes the address and code to stderr, because you need them before it can answer. The command never prompts and never reads standard input, so it runs the same in a script, in CI or for a coding agent.
+
+A success reads `{ "ok": true, "command": ..., ... }`. A failure reads `{ "ok": false, "command": ..., "error": { "code", "kind", "exitCode", "message", ... } }`. When Pincast refused the call, `code` is the API's own [error code](/api-reference/errors), and `status`, `field`, `fix` and `retryAfter` come with it.
+
+For `init`:
+
+```sh theme={null}
+npx @pincast/cli init my-app --json
+```
+
+```json theme={null}
+{
+  "ok": true,
+  "command": "init",
+  "app": { "id": "test-k3f7x2m4qa", "mode": "test", "expiresAt": "2026-11-29T15:04:05.123Z", "endsOn": "2026-11-29" },
+  "folder": "/path/to/my-app",
+  "env": "/path/to/my-app/.env",
+  "keyIn": { "file": "/path/to/my-app/.env", "name": "PINCAST_KEY" },
+  "actor": "test_demo",
+  "claimUrl": "https://pincast.fm/developers/claim#code=pcc_...",
+  "api": "https://api.pincast.fm/v1",
+  "firstRun": { "setConfirmed": true, "collectConfirmed": true, "why": null },
+  "next": ["cd my-app", "npm ci", "npm run dev"]
+}
+```
+
+The answer never holds the key itself.
+
+* `env` and `keyIn` name the file that does. The other commands read `PINCAST_KEY` from that file themselves, so an agent can leave the key there and never see it.
+* `claimUrl` is the link that keeps the app, and `.env` keeps a copy as `PINCAST_CLAIM_URL`.
+* `firstRun` says whether Pincast confirmed the starter's set (`setConfirmed`) and its collect (`collectConfirmed`), with `why` when it didn't.
+* `next` lists only the steps left.
+
+## Exit codes
+
+| Code | Kind | Meaning |
+| :- | :- | :- |
+| 0 | | Done |
+| 1 | `failed` | Something unexpected, or an answer the command couldn't read |
+| 2 | `usage` | A command, option or argument it doesn't know, or one that's missing |
+| 3 | `key` | No key, or Pincast refused the key |
+| 4 | `refused` | Pincast refused the call as sent. Fix what `fix` names |
+| 5 | `not_found` | The set or card isn't registered |
+| 6 | `wait` | Too many calls. Try again after `retryAfter` seconds, since the command never waits on its own |
+| 7 | `later` | No answer, or a server error. Try again later |
+| 8 | `local` | A file or folder on your machine, such as a folder that isn't empty |
+| 9 | `live` | A live key without `--live` |
+| 11 | `waiting` | The person isn't signed in yet. Send their sign-in token, then run the command again |
+| 12 | `signin` | You aren't signed in, or the sign-in ended or lacks a permission. Run `pincast login` |
+| 130 | `stopped` | Stopped with Ctrl-C. If that comes during `init`'s set and collect, the app is kept |
+
+
 # Write a set and its cards
 Source: https://docs.pincast.fm/guides/sets-and-cards
 
@@ -1058,7 +1706,7 @@ It answers 200 with what the call changed:
 | `meta` | Optional. A JSON object of up to 8000 characters, for anything your app wants kept on the set. |
 | `cards` | Optional. An array of up to 5,000 cards. |
 
-`meta.listed` set to `false` keeps the set off the Placecard map, the front page and card pages for people who don't hold its cards ([How the pieces fit](/concepts/how-it-fits) says when a set lists). `meta.checkout` is refused unless it's one of Pincast's own checkout paths for your app, so leave it out.
+`meta.listed` set to `false` keeps the set off the Placecard map, the front page and card pages for people who don't hold its cards ([How the pieces fit](/concepts/how-it-fits) says when a set lists). `meta.checkout` is refused unless it's one of Pincast's own checkout paths for your app, so leave it out. `meta.places` is refused too: only Pincast's own apps feed places to the map.
 
 Every call replaces the set's `name` and `meta` with what it sends. A call without `meta` leaves the set with an empty one, which also drops a `listed: false` you sent before. Send the set's full `meta` on every call.
 
@@ -1226,7 +1874,7 @@ The whole call is one transaction. A call that fails writes nothing and keeps no
 
 ## When the call is refused
 
-Placecard checks the call in order: the key, your key's limit, your app's daily quota, whether this key may make this call (`sets:write`), the set id, the `Idempotency-Key`, then the body. In the body it checks `name`, then `meta`, then `cards`, then each card in turn, then duplicate keys and parents, and answers with the first fault. One bad card fails the whole call.
+Placecard checks the call in order: the key, your key's limit, whether this key may make this call (`sets:write`), your app's daily quota, the set id, the `Idempotency-Key`, then the body. In the body it checks `name`, then `meta`, then `cards`, then each card in turn, then duplicate keys and parents, and answers with the first fault. One bad card fails the whole call.
 
 For a card, the message starts with the card's place in the array, and `data.field` gives the path. A second card sent without a title answers 400 with the message `cards[1]: title required` and this `data`:
 
@@ -1246,7 +1894,7 @@ The codes this call can answer with:
 | `idempotency_key_invalid` | 400 | The `Idempotency-Key` isn't 1 to 255 visible ASCII characters with no spaces. |
 | `body_not_json` | 400 | The body isn't a JSON object. |
 | `field_required` | 400 | `name` is left out or blank, a card has no `key`, `type` or `title`, or a card has `lat` without `lng` or the other way round. |
-| `field_invalid` | 400 | A field breaks its rule above: the wrong type, shape, length or range. It's also the code for `meta.checkout`, and for `cards` sent as something other than an array. |
+| `field_invalid` | 400 | A field breaks its rule above: the wrong type, shape, length or range. It's also the code for `meta.checkout` and `meta.places`, and for `cards` sent as something other than an array. |
 | `too_many_cards` | 400 | More than 5,000 cards came in one call. |
 | `duplicate_card_key` | 400 | The same key came twice in one call. `data.field` names the second card with it. |
 | `parent_not_registered` | 400 | A card's parent is neither in the call nor registered in the set. `data.field` names the first such card, and the message lists up to five of the missing keys. |
@@ -1260,7 +1908,7 @@ Source: https://docs.pincast.fm/guides/sign-in
 
 Link a person who signs in to your app through id.pincast.fm, so your key can record their collects.
 
-People sign in to your app with their Pincast account at id.pincast.fm. Your server runs the sign-in, then sends the person's ID token to `POST /people` once per sign-in. After that, your key can record their collects and claims.
+People sign in to your app with their Pincast account at id.pincast.fm. Your server runs the sign-in, then sends the person's ID token to `POST /people` once per sign-in. After that, your key can record their collects and claims. If your app already has its own accounts, keep them and offer this as a step that connects Pincast: [If your app already has its own sign-in](/concepts/how-it-fits#if-your-app-already-has-its-own-sign-in).
 
 The code below comes from the server in [Your first signed-in collect](/guides/signed-in-collect), which has the whole file. A test key can't link a real person, so these calls take a live key.
 
@@ -1346,7 +1994,7 @@ function startSignIn(req, res) {
 }
 ```
 
-Ask for those three scopes and no others: id.pincast.fm refuses a scope your app wasn't given, with `invalid_scope`.
+With only the default permission ticked, ask for those three scopes and no others: id.pincast.fm refuses a scope your app wasn't given, with `invalid_scope`.
 
 After signing in, the person sees a consent screen with:
 
@@ -1449,7 +2097,7 @@ The ID token is a JWT signed with ES384, and it lasts one hour. It holds:
 | `aud` | Your client id. |
 | `iat`, `exp` | When the token was issued and when it expires. |
 
-**Your app doesn't receive the person's email address.** The token has no `email` claim. If your app needs an address, ask the person for it in your app.
+With the default `openid offline_access profile` scopes above, the token has no `email` claim. If your app needs a person's email address, phone number or mailing address, tick **Email address**, **Phone number** or **Mailing address** on your app's **Sign-in** tab at pincast.fm/developers and add `email`, `phone` or `address` to `scope`. Only ask for what your app uses.
 
 The token answer also carries a refresh token, because the scopes include `offline_access`. Recording collects doesn't need it. If you keep one, keep it on your server, like your secret.
 
@@ -1517,6 +2165,8 @@ PINCAST_API=https://api.pincast.fm/v1
 ```
 
 `PINCAST_API` is the address your server and the `curl` command call. The key and the client secret stay on your server. Keep `.env` out of git.
+
+If a coding agent works in this folder, tell it not to open `.env`. An agent that reads `.env` copies your live key and client secret into its transcript, which is why the [MCP server](/guides/mcp-server#test-keys-only) takes test keys only.
 
 Save the set as `data/set.json`:
 
@@ -1767,12 +2417,247 @@ Each tap records one more collect, because the button sends a new time with each
 * [Your app's collection and Placecard's](/concepts/collections) covers guests, and moving their cards when they sign in.
 
 
+# The typed package
+Source: https://docs.pincast.fm/guides/typed-package
+
+Call the Placecard API from your Node server with @pincast/api: one method for each call, with retries and errors handled.
+
+`@pincast/api` is a JavaScript client for the Placecard API, with TypeScript types made from the API file. It has no dependencies and runs on Node 20.12 or later, on your server. Each of the eight calls is one method, and the client:
+
+* sends your key in the `X-Pincast-Key` header and nowhere else
+* puts an `Idempotency-Key` on each write
+* waits out a 429 or 503 that says how long to wait
+* raises one kind of error, carrying the API's code, field and fix
+
+```sh theme={null}
+npm install @pincast/api
+```
+
+## Make a client
+
+```js theme={null}
+import { Pincast } from '@pincast/api'
+
+const pincast = new Pincast()
+```
+
+With no `key` option, the client reads `PINCAST_KEY` from the environment. That's the name `pincast init` and `npm create pincast` give the key in `.env`, so load the file into your server's environment, or pass the key yourself with `new Pincast({ key })`. Two calls need no key: `getApps()` and `postTestApp()`.
+
+| Option | Default | What it sets |
+| :- | :- | :- |
+| `key` | `PINCAST_KEY` from the environment | Your app's key |
+| `baseUrl` | `https://api.pincast.fm/v1` | Another copy of the API, such as the mock below |
+| `timeoutMs` | `10000` | How long to wait for each answer, in milliseconds |
+| `retries` | `2` | How many times one call waits out a 429 or 503 and goes again |
+| `maxRetryWait` | `60` | The longest `Retry-After`, in seconds, the client waits out itself |
+| `fetch` | Node's own `fetch` | The `fetch` the client calls with |
+
+`pincast.keyInfo` names the key's app and kind, and says whether it's a test key. It never holds the key. Neither do the client's errors, its JSON form, or what Node prints when you inspect it.
+
+## Start with a test app
+
+A test app needs no account. `postTestApp()` makes one and answers with its key:
+
+```js theme={null}
+const { key, claim } = await new Pincast().postTestApp({ name: 'Bird log' })
+```
+
+That answer is the only place the key and the claim link appear whole, so store both before you go on: the key where your server reads it, and `claim.url` for when you want to keep the app past its 7 days. Each call makes a new app, and one source can make 2 every 10 minutes, so make one and keep using it. The [`pincast` command](/guides/pincast-command) does the same from your terminal and saves both in `.env`.
+
+## The eight calls
+
+Each method is named for its operation in the [API reference](/api-reference/introduction), and each takes a last `options` argument: `signal` and `timeoutMs`, plus `idempotencyKey` on the three writes.
+
+| Method | Call |
+| :- | :- |
+| `putSet(set, body)` | `PUT /sets/{set}`: register a set and its cards, or update them |
+| `getSet(set)` | `GET /sets/{set}`: read a set back |
+| `postCollect(set, body)` | `POST /sets/{set}/collects`: record that a person collected a card |
+| `getCollects(set, { actor })` | `GET /sets/{set}/collects`: what one person holds in the set |
+| `postClaim(set, { from, to })` | `POST /sets/{set}/claims`: move a guest's cards to a person who signed in |
+| `postPerson(body)` | `POST /people`: link a person who signed in to your app |
+| `getApps()` | `GET /apps`: the public list of apps, no key needed |
+| `postTestApp(body)` | `POST /test-apps`: a test app and its key, no key or account needed |
+
+The examples use the client from [Make a client](#make-a-client) on a test key, so every person in them is a test person. `testActor` comes from `@pincast/api` too.
+
+### putSet
+
+```js theme={null}
+await pincast.putSet('central-park-trees', {
+  name: 'Central Park Trees',
+  cards: [
+    { key: 'species:ginkgo', type: 'species', title: 'Ginkgo' },
+    { key: 'tree:2614648', type: 'tree', parent: 'species:ginkgo', title: 'Ginkgo on East Drive' },
+  ],
+})
+```
+
+It answers with what changed: `setCreated`, the counts in `cards` (`created`, `updated`, `unchanged`, `parentsSet`) and the active cards by type in `active`. A card left out of the call is kept. [Register a card set](/guides/sets-and-cards) has the rules for cards.
+
+### getSet
+
+```js theme={null}
+const set = await pincast.getSet('central-park-trees')
+```
+
+`set` holds the name and `meta`, the active cards by type, `collects` and `players`, and `listing`, which says whether the set lists in Placecard and why not.
+
+### postCollect
+
+```js theme={null}
+await pincast.postCollect('central-park-trees', {
+  card: 'tree:2614648',
+  actor: testActor('Ana'),
+  at: '2026-11-14T15:04:05Z',
+})
+```
+
+Send `at` with every collect. The client's own retries reuse one `Idempotency-Key`, so they can't count twice, but a collect sent again with a new key and no `at` counts as a new one. The answer says whether it was the person's `first` of that card, the `count`, and the `parent` held through it.
+
+### getCollects
+
+```js theme={null}
+const held = await pincast.getCollects('central-park-trees', { actor: 'test_ana' })
+```
+
+`held.cards` lists each card the person holds, with its `parent`, `collectedAt`, `lastCollectedAt` and `count`. For a person seen under more than one id, pass up to three as an array.
+
+### postClaim
+
+```js theme={null}
+await pincast.postClaim('central-park-trees', { from: 'test_guest', to: 'test_ana' })
+```
+
+With a live key, `from` is the guest token your app read on this device and `to` is the person `postPerson` answered. Send one claim for each set the guest collected in.
+
+### postPerson
+
+```js theme={null}
+const { person } = await pincast.postPerson({ testPerson: 'test_ana' })
+```
+
+With a live key, send the person's ID token from id.pincast.fm as `{ token }`, and use the `person` it answers as `actor.id` with `source` set to `logto`. Under a test key, `testPerson` stands in for the token and nothing is stored. [Sign people in](/guides/sign-in) has the whole flow.
+
+### getApps
+
+```js theme={null}
+const { apps } = await pincast.getApps()
+```
+
+The list is public, so the client sends no key with it. Each app has its `id`, `name`, `description`, `url`, `category` and `cardCount`.
+
+### postTestApp
+
+See [Start with a test app](#start-with-a-test-app) above.
+
+## Errors
+
+Every failure is a `PincastError`. When Placecard refuses a call, the error carries its answer:
+
+```js theme={null}
+import { PincastError } from '@pincast/api'
+
+try {
+  await pincast.postCollect('central-park-trees', { card: 'tree:2614648' })
+} catch (error) {
+  if (error instanceof PincastError) {
+    console.log(error.status, error.code, error.field) // 400 field_required actor
+    console.log(error.fix) // what to send instead, in one sentence
+  }
+}
+```
+
+* `status`: the HTTP status, or `null` when no answer came.
+* `code`: the code to branch on. [Errors](/api-reference/errors) lists every one.
+* `field`: the field at fault, when there is one.
+* `fix`: what to do, in one sentence.
+* `retryAfter`: the seconds in `Retry-After`, when the answer sent one.
+* `kind`: what the refusal means for a call you keep and send again.
+
+`error.message` names the method, the call, the status and the code, as in `postCollect (POST /sets/{set}/collects): 400 field_required (actor): ...`. Branch on `code`, never on the message.
+
+| `kind` | When | What to do |
+| :- | :- | :- |
+| `key` | A 401, a 403 other than `person_not_signed_in`, or no key | Fix the key, then send it again |
+| `waiting` | 403 `person_not_signed_in` | Link the person with `postPerson`, then send it again |
+| `later` | No answer, a 408, a 429, a 5xx, or 404 `set_not_registered` | Send it again later |
+| `refused` | Any other 4xx | Change the call. As sent, it won't go through |
+
+## Retries
+
+The client puts a new `Idempotency-Key` on each `putSet`, `postCollect` and `postClaim`. Placecard keeps the first answer to a key for 24 hours, so a call that arrives twice runs once. To send a call again later yourself, make the key once, keep it with the call, and pass it each time:
+
+```js theme={null}
+const idempotencyKey = crypto.randomUUID()
+await pincast.postClaim('central-park-trees', { from: 'test_guest', to: 'test_ana' }, { idempotencyKey })
+```
+
+The same key with a different body is refused with 422 `idempotency_key_reused`.
+
+A 429 or 503 that sends `Retry-After` is waited out and sent again with the same `Idempotency-Key`. That covers `rate_limited`, your key's calls a minute, and `quota_exceeded`, your app's calls a UTC day. The client waits up to `maxRetryWait` seconds at a time and goes again up to `retries` times. A longer wait, or an answer with no `Retry-After`, raises the error at once, so your code decides when to send it.
+
+In a route that a person's request is waiting on, a minute's wait is too long. Pass `retries: 0`, or a `maxRetryWait` of a few seconds, and answer the person from the error.
+
+## Test people
+
+A test key writes only for test people, whose ids start `test_`. They need no sign-in. Four helpers make and check them:
+
+```js theme={null}
+import { isTestKey, isTestPerson, testActor, testPerson } from '@pincast/api'
+
+testPerson('Ana Lee') // 'test_ana-lee'
+testActor('Ana') // { id: 'test_ana', source: 'anonymous' }
+isTestPerson('test_demo') // true
+isTestKey(process.env.PINCAST_KEY) // true for a key from a test app
+```
+
+`testPerson()` with no name makes a new random id, such as `test_k3f7x2m4qa`.
+
+## Keys stay on your server
+
+The client sends the key only in the `X-Pincast-Key` header, and only on the calls that take one. It never puts the key in an address, an error or a log line.
+
+In a web page, where `window` and `document` exist, `new Pincast()` refuses every key, secret or restricted: it throws a `PincastError` with the code `browser_not_allowed` before any call goes out, because anyone who opens the page could read the key. Call Pincast from your server and keep the key there. With no key, the client still runs in a page for the public list of apps, `getApps()`.
+
+## Test without Pincast
+
+`@pincast/api/mock` starts a local copy of the API, built from the API file. It runs the file's checks, answers with the file's examples and records each request:
+
+```js theme={null}
+import { startMock } from '@pincast/api/mock'
+
+const mock = await startMock()
+const local = new Pincast({ key: process.env.PINCAST_KEY, baseUrl: mock.url })
+await local.getSet('central-park-trees') // the API file's example answer
+mock.answerNext({ status: 429, code: 'rate_limited', fix: 'Wait.', headers: { 'Retry-After': '1' } })
+await mock.close()
+```
+
+`mock.requests` holds what each call sent, and `mock.answerNext()` sets the next answers, as above. With no `key`, the mock takes any key; `startMock({ key })` answers 403 `key_invalid` to every other one.
+
+## The resend queue
+
+A visit should never wait on Placecard, and no collect should be lost when Placecard is busy. The optional queue keeps each collect before it sends it. After each send it tries up to 20 that didn't go out, newest first, and stops at the first failure that isn't that collect's own:
+
+```js theme={null}
+import { ResendQueue } from '@pincast/api/resend-queue'
+
+const queue = new ResendQueue(pincast)
+await queue.collect('central-park-trees', { card: 'tree:2614648', actor: testActor('Ana') })
+```
+
+Each kept collect keeps its own `Idempotency-Key`, so a resend never counts twice. After `postPerson` links a person, `queue.release(person)` sends the collects that waited for them. The queue keeps collects in memory by default. For a server that restarts, give it a store on your database with the five methods of `MemoryStore`.
+
+
 # Introduction
 Source: https://docs.pincast.fm/introduction
 
-What Pincast gives developers today, and how to get a key.
+What Pincast gives developers today, and how to get a key. Building on Pincast is free: keys, the card kit, sign-in, test apps and a listing cost nothing.
 
 Pincast is a platform for real-world play. People walk to real places, and the apps built on Pincast give them a card for what they find there, such as a tree or a stop on a walk. Today the platform gives developers one API, the Placecard registry, at `https://api.pincast.fm/v1`. From your server, you register your app's card sets and cards, record each card a person collects, and read back what a person holds. People sign in through id.pincast.fm with one account for every Pincast app, and when a guest signs in, your app can move their cards to them. To get a test key, run `npm create pincast`, which needs no account, or make an app on the [dashboard](https://pincast.fm/developers/dashboard).
+
+Building on Pincast is free: keys, the card kit, sign-in, test apps and a listing cost nothing.
 
 ## Where to go next
 
@@ -1830,6 +2715,8 @@ To keep this app past 2026-11-29, open this link while signed in to Pincast:
 
 A test app ends after 7 days unless you claim it. If you lose the link, it's in `.env` as `PINCAST_CLAIM_URL`.
 
+`npx @pincast/cli init my-app` runs the same code through the [`pincast` command](/guides/pincast-command), which also sends sets and collects from your terminal.
+
 ## 3. Open your first card
 
 The command registered the set's eight cards and recorded that the test person `test_demo` collected Ferry Steps. Install the app and start it:
@@ -1871,6 +2758,30 @@ You can send the `PUT` again at any time. Send this `POST` once: with no `at` in
 
 If only the collect is left, the command prints the `POST` alone with an `Idempotency-Key` line. That line makes a repeat safe for 24 hours, even if the first try reached Pincast and its answer got lost.
 
+### Or send them from Node
+
+The [typed package](/guides/typed-package), `@pincast/api`, makes the same two calls from your own code. It puts an `Idempotency-Key` on each, so a retry it makes on its own can't count twice. In the app's folder, add the package and a short script:
+
+```bash theme={null}
+npm install @pincast/api
+```
+
+```js send-first.mjs theme={null}
+import { readFileSync } from 'node:fs'
+import { Pincast, testActor } from '@pincast/api'
+
+const pincast = new Pincast()
+await pincast.putSet('old-town-lanterns', JSON.parse(readFileSync('data/set.json', 'utf8')))
+await pincast.postCollect('old-town-lanterns', { card: 'lantern:ferry-steps', actor: testActor('demo') })
+```
+
+Load `.env`, then run the script once. Like the `POST` above, its collect has no `at`, so each run counts as another collect.
+
+```bash theme={null}
+set -a; . ./.env; set +a
+node send-first.mjs
+```
+
 ## 4. Claim your app
 
 Open your claim link in a browser and tap **Claim this app**. If you're signed out, the page offers **Sign in to claim** and brings you back afterward.
@@ -1881,7 +2792,11 @@ Your app opens on the dashboard. The claim changes three things:
 * The app's room grows from 3 sets, 200 cards and 1,000 collects to 20 sets, 2,000 cards and 20,000 collects.
 * You can take it live.
 
+Claiming accepts the [Pincast developer terms](https://pincast.fm/developers/terms), for you and for any company the app belongs to.
+
 A claim link works once, and it ends when its test app does. One account holds up to 10 apps.
+
+The claimed app is named **Test app**. To give it your app's own name, tap **Edit** on its **Overview** tab. Do it before you go live, because your live app starts with the same name.
 
 ## 5. Manage your test keys
 
@@ -1902,15 +2817,18 @@ npm run dev
 
 ## 6. Go live
 
-A live app is a second app with its own id and its own key. Your test app, test key and test data stay as they are, and nothing copies across.
+A live app is a second app with its own id and its own key. Your test app, test key and test data stay as they are. The live app starts with your test app's name and home address, and no data copies across.
+
+Before you start, put your privacy page up on your own site. The form asks for its address, and the review reads it.
 
 On your app's **Go live** tab:
 
 1. Enter a **Live id**: 1 to 32 lowercase letters, digits and hyphens, starting and ending with a letter or digit. It becomes part of your live key and can't change. It can't start with `test-`, and a few ids are reserved.
 2. Enter a **Contact email**, where Pincast writes about your review.
-3. Open the **Pincast developer terms**, read them, and tick the box to accept them. Pincast records who accepted, for which app, which version and when. If you're building for a company, you accept for it too.
-4. Tap **Go live and ask for review**.
-5. Your live key appears once. Tap **Copy key**, store it, then tap **I saved this key**.
+3. Enter your **Privacy page**: the https address of the page that says what your app does with people's data. Use your own domain name, because the form refuses localhost and IP addresses. [Appear in the directory and in Placecard](/guides/directory-and-placecard) lists what the page should say.
+4. Open the **Pincast developer terms**, read them, and tick the box to accept them. Pincast records who accepted, for which app, which version and when. If you're building for a company, you accept for it too.
+5. Tap **Go live and ask for review**.
+6. Your live key appears once. Tap **Copy key**, store it, then tap **I saved this key**.
 
 The tab now reads **Waiting for review**.
 
@@ -1918,7 +2836,9 @@ If the tab says **Go live isn't open yet**, the terms aren't ready and no app ca
 
 ### Move the starter to your live key
 
-A live key writes real data, and no API call deletes it. Your test set doesn't carry over, so send the set again:
+A live key writes real data, and no API call deletes it. Your test set doesn't carry over, so send the set again.
+
+If a coding agent works in this folder, put the live key in `.env` yourself and tell the agent not to open that file. An agent that reads `.env` copies the key into its transcript. That's why the [MCP server](/guides/mcp-server#test-keys-only) takes test keys only.
 
 1. In `shared/app.js`, change `APP.id` to your live id.
 
@@ -1946,9 +2866,13 @@ A live key writes real data, and no API call deletes it. Your test set doesn't c
 
 5. Restart `npm run dev`. The page shows that guest's card, read through your live key.
 
+### Make the set your own
+
+The review reads the sets your live key has sent, and the starter's set can't pass as it ships: Lantern Walk is made up, its cards link to example.org, and no card has a place. Change `data/set.json` to your own walk, with your own text, links that go where each card says, and a `lat` and `lng` on every card. Then send it with your live key, as in step 4. [Write a set and its cards](/guides/sets-and-cards) has every field.
+
 ## Where your app stands
 
-Your app is in Pincast's review queue. Its live key works now, and its sets stay off the directory and Placecard until the review passes.
+Your app is in Pincast's review queue. Its live key works now, and its sets stay off the directory and Placecard until the review passes. If the review finds only the starter's set, it's declined with a note that asks for a set of your own.
 
 The result shows on the app's **Overview** tab:
 
@@ -1959,7 +2883,7 @@ The result shows on the app's **Overview** tab:
 
 ## Start from the dashboard instead
 
-You can make a test app without the command. On the dashboard, tap **New app**, enter an **App name** and tap **Make app**. The app is yours from the start, so it has no claim step and no end date. Open its **Keys** tab and tap **Make a test key**.
+You can make a test app without the command. On the dashboard, tap **New app**, enter an **App name** and tap **Make app**. The app is yours from the start, so it has no claim step and no end date. Making it accepts the [Pincast developer terms](https://pincast.fm/developers/terms). Open its **Keys** tab and tap **Make a test key**.
 
 To run the starter on that key:
 
@@ -1988,5 +2912,8 @@ To run the starter on that key:
 * [Your first signed-in collect](/guides/signed-in-collect) signs a real person in to your live app.
 * [Show the kit's card table](/guides/card-table) explains the table the starter draws.
 * [Test and live](/concepts/test-and-live) covers how the two kinds of app stay apart.
+* [The typed package](/guides/typed-package) calls the API from your Node server, one method for each call.
+* [The Pincast MCP server](/guides/mcp-server) gives your coding agent the docs and a test app's sets and collects as tools.
+* [Example apps](/examples) are three small card apps to read or start from: a park trail, a mural walk and a tour with stamps.
 
 
