@@ -89,11 +89,14 @@ test('the real docs answer the questions an agent asks first', () => {
   assert.ok(top('key_missing').some((u) => u.startsWith('https://docs.pincast.fm/api-reference/errors')))
 })
 
-test('every code the typed package knows has a row on the errors page and a fix, and no others', () => {
+test('every code on the errors page has a fix, covering every code the typed package knows', () => {
   const table = errorTable(loadIndex())
   assert.equal(table.url, 'https://docs.pincast.fm/api-reference/errors')
-  assert.deepEqual(Object.keys(table.codes).sort(), [...errorCodes].sort())
-  assert.deepEqual(Object.keys(FIXES).sort(), [...errorCodes].sort())
+  for (const code of errorCodes) {
+    assert.ok(Object.hasOwn(table.codes, code), `missing from errors page: ${code}`)
+    assert.ok(Object.hasOwn(FIXES, code), `missing from FIXES: ${code}`)
+  }
+  assert.deepEqual(Object.keys(table.codes).sort(), Object.keys(FIXES).sort())
   for (const [code, row] of Object.entries(table.codes)) {
     assert.ok(row.status >= 400 && row.status < 600, code)
     assert.ok(row.when.length > 10, code)
@@ -109,5 +112,9 @@ test('lookupError answers a code with its row, fix and other mentions, and null 
   assert.equal(a.fix, FIXES.key_expired)
   const b = lookupError(index, 'token_other_app')
   assert.ok(b.mentions.some((m) => m.url.startsWith('https://docs.pincast.fm/guides/sign-in') && /PINCAST_SIGNIN_CLIENT_ID/.test(m.says)))
+  const c = lookupError(index, 'origin_refused')
+  assert.equal(c.code, 'origin_refused')
+  assert.equal(c.status, 403)
+  assert.equal(c.fix, FIXES.origin_refused)
   assert.equal(lookupError(index, 'not_a_code'), null)
 })

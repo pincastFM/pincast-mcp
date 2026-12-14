@@ -25,6 +25,7 @@ The calls at `https://api.pincast.fm/v1`, version 1.1.0. Before the version rule
 
 ### 1.1.0, 2026-12-10
 
+* 2026-12-13: browser-safe keys (`bk_`), read-only keys bound to 1 to 10 exact listed web origins for calling `GET /sets/{set}` on public sets from a web page, with per-origin CORS headers (`Vary: Origin` and `Access-Control-Allow-Origin`) and a new 403 `origin_refused` error when `Origin` is missing or not listed. Browser keys take 120 calls a minute in live mode and 60 in test mode, and are never allowed on writes or `GET /sets/{set}/collects`.
 * `POST /test-apps` answers with `terms`, the address of the developer terms the test app runs under from its first call.
 * `meta.places` on a set is for Pincast's own apps. From any other app, `PUT /sets/{set}` refuses it with `field_invalid`.
 * The reference now says to send `at` with every collect. A collect sent again with the same `at` changes nothing. Without `at`, the registry uses its own clock, so each resend counts as another collect.
@@ -335,7 +336,7 @@ curl https://api.pincast.fm/v1/sets/central-park-trees
 `data` has three fields:
 
 * `code` is what your app branches on. It stays the same from release to release, while `message` and `fix` are for people and may be worded better later.
-* `field` says where the fault is: a body field's path (`name`, `meta.checkout`, `cards[3].key`, `card.title`, `actor.id`, `to`, `token`), the `set` path parameter, the `actor` query parameter, or a header (`X-Pincast-Key`, `X-Placecard-Key` at the older address, `Idempotency-Key`). It's left out when no one field is at fault.
+* `field` says where the fault is: a body field's path (`name`, `meta.checkout`, `cards[3].key`, `card.title`, `actor.id`, `to`, `token`), the `set` path parameter, the `actor` query parameter, or a header (`X-Pincast-Key`, `X-Placecard-Key` at the older address, `Origin`, `Idempotency-Key`). It's left out when no one field is at fault.
 * `fix` says what to send instead, in one sentence.
 
 A 500 means something failed on Placecard's side. Its message is `internal server error`, and the same call is safe to send again later.
@@ -348,8 +349,9 @@ A 500 means something failed on Placecard's side. Its message is `internal serve
 | `key_invalid` | 403 | The key has the wrong shape, is unknown, was revoked, or belongs to a disabled app. |
 | `key_expired` | 403 | The key is past its expiry. Send your app's newer key. |
 | `key_conflict` | 400 | `X-Pincast-Key` and `X-Placecard-Key` both came, with different keys. |
-| `key_ability_missing` | 403 | A restricted key doesn't name the ability this call needs. Send a key that does. |
+| `key_ability_missing` | 403 | A restricted or browser key doesn't name the ability this call needs. Send a key that does. |
 | `key_kind_refused` | 403 | This kind of key can't make this call. Send your secret or restricted key, from your server. |
+| `origin_refused` | 403 | A browser key was called without an `Origin` header or from a web address not listed on the key. |
 | `rate_limited` | 429 | Your key made as many calls in the last 60 seconds as its limit allows. Wait the seconds in `Retry-After`. |
 | `quota_exceeded` | 429 | Your app made all the calls its quota allows for the UTC day. Wait the seconds in `Retry-After`. |
 | `test_person_required` | 403 | A test key's call names a person whose id doesn't start `test_`, or sends a sign-in token. |
@@ -383,7 +385,7 @@ Source: https://docs.pincast.fm/api-reference/introduction
 
 The address, your key, the order of checks, retries and limits for every Placecard call.
 
-The Placecard registry takes eight calls. Six go from your server with your app's key. The seventh, the list of apps on Pincast, is public and needs no key. The eighth, `POST /test-apps`, needs no key or account: it makes a test app to try the others with. Each call has its own page in this section, with a request and a response to copy. They're generated from the registry's API description, an OpenAPI 3.1 file that the registry's own tests check against the code, so the pages change when the code does.
+The Placecard registry takes eight calls. Six take your app's key: five go from your server only, and `GET /sets/{set}` may also go from a web page with a browser key tied to listed web origins. The seventh, the list of apps on Pincast, is public and needs no key. The eighth, `POST /test-apps`, needs no key or account: it makes a test app to try the others with. Each call has its own page in this section, with a request and a response to copy. They're generated from the registry's API description, an OpenAPI 3.1 file that the registry's own tests check against the code, so the pages change when the code does.
 
 The address keeps `/v1`, and inside v1 the API only adds, so code that works today keeps working. Your code should ignore fields and values it doesn't know. [Versions](/api-reference/versioning) has the rule, and the [changelog](/api-reference/changelog) has every change.
 
@@ -396,11 +398,11 @@ curl https://api.pincast.fm/v1/sets/central-park-trees \
   -H "X-Pincast-Key: $PINCAST_KEY"
 ```
 
-A key reads `pck_`, your app id, `_`, then a secret of 20 or more characters, each a letter, a digit, `_` or `-`. A newer key shows its kind right after the app id: `sk_` for secret, `rk_` for restricted. Keep it on your server: never in a web page, an app bundle or a query string. Placecard stores only its sha256.
+A key reads `pck_`, your app id, `_`, then a secret of 20 or more characters, each a letter, a digit, `_` or `-`. A newer key shows its kind right after the app id: `sk_` for secret, `rk_` for restricted and `bk_` for browser. Keep secret and restricted keys strictly on your server: never in a web page, an app bundle or a query string. Browser keys are only for reading public sets from listed web origins, and still never go in a query string. Placecard stores only a key's sha256.
 
 For a test key with no account, call `POST /test-apps`. With an account, make test keys on your app's **Keys** tab on the [dashboard](https://pincast.fm/developers/dashboard), and get a live key by taking the app live. The [Quickstart](/quickstart) has the steps.
 
-Your app can hold two working keys at once, in test and in live each, so a key is replaced with no outage: the new key works at once, and the old one keeps working until its expiry, seven days after the new key is made unless you ask for less at [support@pincast.fm](mailto:support@pincast.fm). A revoked key is refused from the next call.
+Your app can hold two working server keys (secret or restricted) and two working browser keys at once, in test and in live each, so a key is replaced with no outage: the new key works at once, and the old one keeps working until its expiry, seven days after the new key is made unless you ask for less at [support@pincast.fm](mailto:support@pincast.fm). A revoked key is refused from the next call.
 
 The older address, `https://www.pincaster.com/api/placecard/v1`, and the header's older name, `X-Placecard-Key`, keep working, with the same calls and the same answers. Use api.pincast.fm for new work.
 
@@ -419,7 +421,7 @@ The older address, `https://www.pincaster.com/api/placecard/v1`, and the header'
 
 ## What a key may do
 
-A secret key may make every call. A restricted key may make only the calls its abilities name:
+A secret key (`sk_`) may make every call, from your server only. A restricted key (`rk_`) may make only the calls its abilities name, also from your server only:
 
 | Ability | Call |
 | :- | :- |
@@ -430,7 +432,11 @@ A secret key may make every call. A restricted key may make only the calls its a
 | `claims:write` | `POST /sets/{set}/claims` |
 | `people:write` | `POST /people` |
 
-A collect that sends a whole card creates or rewrites that card, so it needs `sets:write` as well.
+A collect that sends a whole card creates or rewrites that card, so it needs `sets:write` as well. Keep secret and restricted keys strictly on your server.
+
+A browser key (`bk_`) is read-only for `GET /sets/{set}` (with `sets:read`) on public sets. It is never allowed on any write call and never on `GET /sets/{set}/collects` (`collects:read`). Each browser key is bound to 1 to 10 exact listed web origins (`https` hosts in live mode, plus exact `localhost`, `127.0.0.1` or `[::1]` in test mode). Every call with a browser key must carry an `Origin` header matching one of its listed origins; a missing or unlisted `Origin` answers 403 `origin_refused`. Placecard answers CORS headers only for those listed origins: `Vary: Origin`, `Access-Control-Allow-Origin` set to that exact listed origin (never `*` and never `Access-Control-Allow-Credentials`), and `Retry-After` exposed.
+
+A live browser key reads only listed sets, and a test browser key reads only open test sets (not hidden and without `meta.listed` set to `false`). Any other set answers 404 `set_not_registered`. Under a browser key, `meta.places` is omitted if present. Keep secrets out of set `meta`, because a public set's `meta` is readable with a browser key.
 
 ## Test keys
 
@@ -454,7 +460,7 @@ Every call that takes a key runs its checks in this order and answers with the f
 
 1. The key: 400 when `X-Pincast-Key` and `X-Placecard-Key` both come and differ, 401 without one, 403 for a wrong, revoked, expired or disabled one.
 2. Your key's limit: 429.
-3. Whether this key may make this call: 403.
+3. Whether this key may make this call and, for a browser key, its `Origin` header: 403.
 4. Your app's daily quota: 429.
 5. The set id: 400.
 6. The `Idempotency-Key`, when one is sent: 400.
@@ -473,7 +479,7 @@ Placecard keeps the first 200 answer to that key for 24 hours, for your app only
 
 ## Limits
 
-Each key takes 600 calls a minute, counted over the last 60 seconds, unless Pincast gave it a limit of its own. The key from `POST /test-apps` takes 60. Past that, a call answers 429 `rate_limited` with a `Retry-After` header, the seconds to wait. The refused call counts toward nothing, so the call sent after the wait goes through.
+Each server key takes 600 calls a minute, counted over the last 60 seconds, unless Pincast gave it a limit of its own. The key from `POST /test-apps` takes 60. By default, a browser key takes 120 calls a minute in live mode and 60 calls a minute in test mode. Past that, a call answers 429 `rate_limited` with a `Retry-After` header, the seconds to wait. The refused call counts toward nothing, so the call sent after the wait goes through.
 
 Each app also has a quota of calls for the UTC day, counted across its keys:
 
@@ -483,7 +489,7 @@ Each app also has a quota of calls for the UTC day, counted across its keys:
 | Live app, not listed | 50,000 |
 | Listed app | 200,000 |
 
-Pincast can set a different quota for one app. An app Pincast set up by hand, with no owner on the dashboard, has none. Past its quota, a call answers 429 `quota_exceeded` with a `Retry-After` header, the seconds to the next UTC midnight. That refused call adds nothing to the day, and neither does a call refused before the quota check because the key may not make it. Both still take a place in the key's minute. Any call that gets past the quota check counts toward both, whatever it answers.
+Pincast can set a different quota for one app. An app Pincast set up by hand, with no owner on the dashboard, has none. Past its quota, a call answers 429 `quota_exceeded` with a `Retry-After` header, the seconds to the next UTC midnight. That refused call adds nothing to the day, and neither does a call refused before the quota check for key kind, missing ability or a missing or unlisted `Origin`. Both still take a place in the key's minute. Any call that gets past the quota check counts toward both, whatever it answers.
 
 `POST /test-apps` has two limits of its own: 2 test apps every 10 minutes from one source, and 200 unclaimed test apps a day across everyone, counted over the last 24 hours. Past the 200, the call answers 429 `test_apps_limit` with a `Retry-After` header, the seconds to wait. Past the 2, Pincast's edge answers 429 with a body of its own and no `Retry-After` header. Try again in 10 minutes.
 
@@ -517,6 +523,8 @@ Source: https://docs.pincast.fm/api-reference/sets/read-a-set-back
 
 /api-reference/openapi.json get /sets/{set}
 The set as Placecard holds it: its name and meta, its active cards by type, how many collects it has and how many people made them, and whether it lists. An app reads only its own sets. A restricted key needs sets:read.
+
+A browser key with sets:read and a matching listed Origin header may also call this route from a web page, with Vary: Origin and Access-Control-Allow-Origin set to that exact listed web address (and Retry-After exposed). A live browser key reads only listed sets; a test browser key reads only open test sets (not hidden and without meta.listed set to false). Any other set answers 404 set_not_registered. Under a browser key, meta.places is omitted if present; keep secrets out of set meta because a listed set's meta is readable by its browser key.
 
 # Register a card set, or update it and its cards
 Source: https://docs.pincast.fm/api-reference/sets/register-a-card-set-or-update-it-and-its-cards
@@ -788,9 +796,9 @@ An app made with `npm create pincast` already has this section in its AGENTS.md,
 Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.pincast.fm/api-reference/introduction. Error codes: https://docs.pincast.fm/api-reference/errors. Every docs page also comes as Markdown: add `.md` to its address.
 
 ### Key and address
-- Call https://api.pincast.fm/v1 from the server only, with the app key in the `X-Pincast-Key` header.
+- Call https://api.pincast.fm/v1 from the server, with your secret or restricted key in the `X-Pincast-Key` header.
 - Read the key from the environment (`PINCAST_KEY`). It reads `pck_`, the app id, `_`, then the secret.
-- Never put the key in browser code, an app bundle, a query string, a log or the repository.
+- Never put a secret or restricted key in browser code, an app bundle, a query string, a log or the repository. Browser keys (`bk_`) exist only for reading public sets (`GET /sets/{set}`) from listed web origins (in `X-Pincast-Key`, never a query string).
 - A key is a test key or a live key. A test key reaches only its own test app and writes only for test people, whose ids start `test_`, such as `test_demo`. A live key writes real data.
 - To get a test key, run `npx @pincast/cli init my-app` or `npm create pincast`, call `POST /test-apps`, or make one on the dashboard at https://pincast.fm/developers/dashboard. Both commands save the key in `.env` as `PINCAST_KEY` and never print it. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
 - There are no webhooks. The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
@@ -1900,7 +1908,7 @@ The codes this call can answer with:
 | `parent_not_registered` | 400 | A card's parent is neither in the call nor registered in the set. `data.field` names the first such card, and the message lists up to five of the missing keys. |
 | `idempotency_key_reused` | 422 | Your app used this `Idempotency-Key` in the last 24 hours for a different request. |
 
-The key, the limits and the abilities answer as they do on every call: `key_missing` (401), `key_invalid`, `key_expired`, `key_ability_missing` and `key_kind_refused` (403), `key_conflict` (400), and `rate_limited` and `quota_exceeded` (429, with `Retry-After`). A 500 is a failure on Placecard's side, and the same call is safe to send again. [Errors](/api-reference/errors) has the full error body and every code.
+The key, the limits and the abilities answer as they do across the API: `key_missing` (401), `key_invalid`, `key_expired`, `key_ability_missing`, `key_kind_refused` and `origin_refused` (403, with `origin_refused` on browser-key `GET /sets/{set}` calls), `key_conflict` (400), and `rate_limited` and `quota_exceeded` (429, with `Retry-After`). A 500 is a failure on Placecard's side, and the same call is safe to send again. [Errors](/api-reference/errors) has the full error body and every code.
 
 
 # Sign a person in

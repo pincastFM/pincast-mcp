@@ -93,7 +93,7 @@ describe('with a test key in the header', () => {
     const r = await client.callTool({ name: 'get_error', arguments: { code: 'Unheard-Of-Thing' } })
     assert.ok(!r.isError)
     assert.equal(r.structuredContent.found, false)
-    assert.equal(r.structuredContent.known.length, 32)
+    assert.equal(r.structuredContent.known.length, 33)
     assert.match(textOf(r), /key_missing, key_invalid/)
     assert.ok(!textOf(r).includes('Unheard-Of-Thing'))
   })

@@ -10,8 +10,9 @@ export const FIXES = Object.freeze({
   key_invalid: 'Send a key your app holds, copied whole from your dashboard or .env, that has not been revoked.',
   key_expired: "Send your app's newer key.",
   key_conflict: 'Send one key header, X-Pincast-Key.',
-  key_ability_missing: 'Send a restricted key that names the ability this call needs, or your secret key, from your server.',
+  key_ability_missing: 'Send a restricted or browser key that names the ability this call needs, or your secret key from your server.',
   key_kind_refused: 'Send your secret or restricted key, from your server.',
+  origin_refused: 'Send an Origin header matching one of the web addresses listed on this browser key, or call from your server with a secret or restricted key.',
   rate_limited: 'Wait the seconds in Retry-After, then send the call again.',
   quota_exceeded: 'Wait the seconds in Retry-After (the quota counts each UTC day), then send the call again.',
   test_person_required: 'Under a test key, name only test people, whose ids start test_ (such as test_demo), and send no sign-in token.',
@@ -40,12 +41,14 @@ export const FIXES = Object.freeze({
   signin_check_unavailable: 'Wait the seconds in Retry-After, then send the same call again.',
 })
 
-export const knownCodes = () => [...errorCodes]
+const ALL_CODES = Object.freeze([...new Set([...errorCodes, ...Object.keys(FIXES)])])
+
+export const knownCodes = () => [...ALL_CODES]
 
 // The answer for one code, or null when it isn't a Pincast error code.
 export function lookupError(index, code) {
   const c = String(code ?? '').trim().toLowerCase()
-  if (!errorCodes.includes(c)) return null
+  if (!ALL_CODES.includes(c)) return null
   const table = errorTable(index)
   const row = table.codes[c] || null
   const mentions = []
