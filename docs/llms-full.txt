@@ -21,7 +21,16 @@ Dates are Eastern time. An addition comes in a new minor version. In the API, a 
 
 ## The API
 
-The calls at `https://api.pincast.fm/v1`, version 1.1.0. Before the version rule, the changes from 2026-11-17 to 2026-11-22 all came inside 1.0.0. Each release since then raises the number.
+The calls at `https://api.pincast.fm/v1`, version 1.2.0. Before the version rule, the changes from 2026-11-17 to 2026-11-22 all came inside 1.0.0. Each release since then raises the number.
+
+### 1.2.0, 2026-12-13
+
+Signed HTTPS webhooks ([guide](/guides/webhooks)), described under top-level `webhooks` in the OpenAPI 3.1 file.
+
+* Five Standard Webhooks 1.0.0 events (`collect.created`, `review.approved`, `review.declined`, `person.deleted` and `webhook.test`) signed with `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Payloads are thin: `collect.created` never carries location coordinates, accuracy or presence flags.
+* Setup on your app's **Webhooks** tab on the [dashboard](https://pincast.fm/developers/dashboard): up to 5 public HTTPS port-443 endpoints per mode (test and live separately), show-once `whsec_` signing secrets, **Send test event**, and 24-hour dual-signature overlap when rotating a secret.
+* Delivery, retry and turn-off rules: 15-second timeout, `3xx` redirects refused, up to 10 attempts over about 3 days 4 hours (honoring `Retry-After` up to 24 hours), immediate turn-off on `410 Gone`, automatic turn-off after the 10th failure when no 2xx landed since the event was created, and 30-day delivery history retention.
+* Public lag health check at `https://api.pincast.fm/webhooks/health` (no key required, cached 30 seconds).
 
 ### 1.1.0, 2026-12-10
 
@@ -801,7 +810,8 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 - Never put a secret or restricted key in browser code, an app bundle, a query string, a log or the repository. Browser keys (`bk_`) exist only for reading public sets (`GET /sets/{set}`) from listed web origins (in `X-Pincast-Key`, never a query string).
 - A key is a test key or a live key. A test key reaches only its own test app and writes only for test people, whose ids start `test_`, such as `test_demo`. A live key writes real data.
 - To get a test key, run `npx @pincast/cli init my-app` or `npm create pincast`, call `POST /test-apps`, or make one on the dashboard at https://pincast.fm/developers/dashboard. Both commands save the key in `.env` as `PINCAST_KEY` and never print it. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
-- There are no webhooks. The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
+- Signed HTTPS webhooks (Standard Webhooks 1.0.0) deliver `collect.created`, `review.approved`, `review.declined`, `person.deleted` and `webhook.test` events to server endpoints added on the dashboard: https://docs.pincast.fm/guides/webhooks.
+- The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
 
 ### Three tools, by where the code runs
 - While you build: the Pincast MCP server, at https://mcp.pincast.fm/mcp. With no key, it searches the docs (`search_docs`) and explains an error code (`get_error`). To make a test app, run `npx @pincast/cli init <folder> --json` on this machine (`start_test_app` answers this same command). It saves a test key in the folder's `.env` as `PINCAST_KEY` and never prints it. Then send and read data with the `pincast` command in that folder, which reads the key from `.env` itself, so the key never enters the conversation. The server's key tools (`put_set`, `record_collect`, `get_set`, `get_collects`) are for a client without a shell: the developer sets the key once as the `X-Pincast-Key` header in that client's settings for this server. A test key reaches only its own test app and test people, and the server refuses live keys. Once the developer signs in with their Pincast account (in Claude Code, `/mcp`), `list_my_apps` lists the apps they own. Guide: https://docs.pincast.fm/guides/mcp-server.
@@ -2656,6 +2666,370 @@ await queue.collect('central-park-trees', { card: 'tree:2614648', actor: testAct
 ```
 
 Each kept collect keeps its own `Idempotency-Key`, so a resend never counts twice. After `postPerson` links a person, `queue.release(person)` sends the collects that waited for them. The queue keeps collects in memory by default. For a server that restarts, give it a store on your database with the five methods of `MemoryStore`.
+
+
+# Webhooks
+Source: https://docs.pincast.fm/guides/webhooks
+
+Receive signed HTTPS events when people collect cards, when a listing review finishes, or when a person deletes their Pincast account.
+
+Pincast sends signed HTTPS `POST` requests to your server when events happen in your app. Every delivery follows Standard Webhooks 1.0.0. Configure endpoints on your app's **Webhooks** tab on the [dashboard](https://pincast.fm/developers/dashboard), keep your signing secret on your server, and verify the signature on every request before acting on it.
+
+## What webhooks send
+
+Pincast sends five event types:
+
+| Event | When it fires | Mode |
+| :- | :- | :- |
+| `collect.created` | Placecard records a collect on your app, for a signed-in person or a guest. | Test and live |
+| `review.approved` | Pincast approves your live app's listing review. | Live only |
+| `review.declined` | Pincast declines your live app's listing review, with `data.note` explaining what to fix. | Live only |
+| `person.deleted` | A person deletes their Pincast account, for every active outside app where they signed in or collected as a signed-in person. | Live, plus `test_` people in test |
+| `webhook.test` | You tap **Send test event** on an enabled endpoint on the dashboard. | Test and live (never subscribed) |
+
+Payloads are thin:
+
+* `collect.created` carries the app, set, card, parent card (when there is one), actor and collect counts. It never carries location coordinates (`lat`, `lng`), `accuracy` or presence flags. A card with a parent sends one event holding both the card and its parent. Resending the same collect with the same card, actor and `at` keeps the same `webhook-id` and creates no second delivery, and replaying an `Idempotency-Key` creates no second delivery either.
+* `review.approved` and `review.declined` never carry reviewer ids or contact addresses. `review.approved` omits `note`.
+* Inside API v1, event payloads only add fields. Your receiver should ignore fields and event types it doesn't know.
+
+Test apps and live apps have separate webhook endpoints and signing secrets, with up to **5 endpoints per mode** (5 on your test app and 5 on your live app). Nothing copies from test to live.
+
+Pincast checks the delivery queue once a minute. You can check the sender's lag without a key at `https://api.pincast.fm/webhooks/health`. That public address is cached for 30 seconds and reports queue lag only, with no app ids, endpoint addresses or secrets.
+
+## Add an endpoint
+
+1. Open your app on the [dashboard](https://pincast.fm/developers/dashboard) and go to its **Webhooks** tab.
+2. Pick **Test** or **Live** mode. Live endpoints are available after you take your app live ([Test and live](/concepts/test-and-live)).
+3. Enter your receiver's address. It must be a public `https://` address on port 443, with no custom port, no credentials and no fragment. Local and private network addresses (such as `localhost`, `*.local`, `*.internal`, loopback, RFC 1918, link-local and IPv4-mapped private IPv6 ranges) are refused when you save and again when DNS resolves at connect time. Redirects (`3xx`) are refused too.
+4. Pick the events this endpoint should receive (`collect.created`, `review.approved`, `review.declined`, `person.deleted`). In test mode, `review.approved` and `review.declined` never fire because listing reviews apply only to live apps, and `person.deleted` fires only for test people whose ids start `test_`.
+5. Save the endpoint. The dashboard shows its signing secret once, starting with `whsec_`. Copy it right away and put it in your server's environment as `PINCAST_WEBHOOK_SECRET`. Never print a signing secret, commit it to git or put it in browser code. After you close the panel, the dashboard shows only the last four non-padding characters as a hint.
+6. Tap **Send test event** on the endpoint to queue a `webhook.test` delivery. Open **Recent deliveries** on that endpoint to see the status, attempt count and raw JSON body.
+
+## Verify signatures
+
+Every delivery carries `content-type: application/json` and three Standard Webhooks 1.0.0 headers:
+
+| Header | What it holds |
+| :- | :- |
+| `webhook-id` | The event id (`msg_` followed by 26 lowercase base32 characters). Identical across every retry of the same event. |
+| `webhook-timestamp` | Delivery time in whole Unix seconds at the start of this attempt. |
+| `webhook-signature` | One or two space-delimited `v1,<base64>` HMAC-SHA256 signatures. |
+
+How Pincast computes `webhook-signature`:
+
+1. Read the raw UTF-8 request body bytes **before** parsing JSON. Parsing and re-serializing JSON changes spacing or key order and breaks verification.
+2. Build the signed string as `${webhook-id}.${webhook-timestamp}.${rawBody}` in exact UTF-8 bytes.
+3. Strip the `whsec_` prefix from `PINCAST_WEBHOOK_SECRET` and base64-decode the rest into the 32-byte signing key.
+4. Compute HMAC-SHA256 over the signed string with that key and base64-encode the result as `v1,<base64>`.
+5. Compare in constant time against each space-delimited `v1,...` entry in `webhook-signature`, and accept when any entry matches.
+6. Reject any delivery whose `webhook-timestamp` is more than **5 minutes** (300 seconds) old or ahead of your server's clock.
+
+### Rotate a signing secret
+
+Tap **Rotate secret** on an endpoint in the dashboard to replace its secret without dropping deliveries:
+
+1. Pincast generates a new `whsec_` secret and shows it once.
+2. For the next **24 hours**, Pincast signs every delivery with both secrets and sends two space-delimited signatures in `webhook-signature`, newest first: `v1,<new> v1,<previous>`.
+3. Put the new `PINCAST_WEBHOOK_SECRET` on your server and deploy within 24 hours. Any Standard Webhooks 1.0.0 verifier accepts the delivery while either secret matches.
+4. After 24 hours, Pincast drops the previous secret and signs only with the new one.
+
+## Receiver example in Node
+
+Install the `standardwebhooks` package, which checks the HMAC-SHA256 signature, supports dual-signature rotation headers and enforces the 5-minute replay window:
+
+```sh theme={null}
+npm install standardwebhooks
+```
+
+Save this server as `webhook-server.mjs`. It reads `PINCAST_WEBHOOK_SECRET` from the environment, buffers the raw request bytes before parsing JSON, verifies the headers, deduplicates on `webhook-id` and answers `200` quickly:
+
+```js webhook-server.mjs theme={null}
+import { createServer } from 'node:http'
+import { Webhook } from 'standardwebhooks'
+
+const PORT = Number(process.env.PORT) || 3000
+if (!process.env.PINCAST_WEBHOOK_SECRET) {
+  throw new Error('Set PINCAST_WEBHOOK_SECRET in the environment.')
+}
+
+const wh = new Webhook(process.env.PINCAST_WEBHOOK_SECRET)
+// Keep seen webhook-id values in your database so restarts don't reprocess retries.
+const seen = new Set()
+const MAX_BYTES = 1024 * 1024
+
+function readRawBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let total = 0
+    req.on('data', (chunk) => {
+      total += chunk.length
+      if (total > MAX_BYTES) {
+        req.destroy()
+        reject(new Error('Body too large'))
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+async function handleEvent(event) {
+  switch (event.type) {
+    case 'collect.created':
+      console.log('collect', event.data.set, event.data.card.key, event.data.actor.id)
+      break
+    case 'review.approved':
+      console.log('approved', event.data.app, event.data.listed)
+      break
+    case 'review.declined':
+      console.log('declined', event.data.app, event.data.note)
+      break
+    case 'person.deleted':
+      // Erase every record your app holds for event.data.person.id within 30 days.
+      console.log('erase person', event.data.person.id)
+      break
+    case 'webhook.test':
+      console.log('test delivery for endpoint', event.data.endpoint)
+      break
+    default:
+      // Ignore event types your app doesn't handle yet.
+      break
+  }
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, `http://localhost:${PORT}`)
+  if (req.method !== 'POST' || url.pathname !== '/webhooks') {
+    res.writeHead(404).end()
+    return
+  }
+
+  let rawBody
+  try {
+    rawBody = await readRawBody(req)
+  } catch {
+    res.writeHead(413).end()
+    return
+  }
+
+  let event
+  try {
+    event = wh.verify(rawBody, req.headers)
+  } catch {
+    res.writeHead(400).end('Invalid signature')
+    return
+  }
+
+  const id = req.headers['webhook-id']
+  if (typeof id === 'string' && seen.has(id)) {
+    res.writeHead(200).end('ok')
+    return
+  }
+
+  try {
+    // Keep this handler fast (for example, write to your own job queue) so you answer 200 well under 15 seconds.
+    await handleEvent(event)
+    if (typeof id === 'string') seen.add(id)
+    res.writeHead(200).end('ok')
+  } catch (error) {
+    console.error(error.message)
+    res.writeHead(500).end('Retry later')
+  }
+}).listen(PORT, 'localhost', () => {
+  console.log(`Webhook receiver listening on http://localhost:${PORT}/webhooks`)
+})
+```
+
+### Test locally offline
+
+Start the server in one terminal with a made-up local secret:
+
+```sh theme={null}
+PINCAST_WEBHOOK_SECRET=whsec_ZXhhbXBsZS13ZWJob29rLXNlY3JldC1ub3QtcmVhbCE= node webhook-server.mjs
+```
+
+In a second terminal, use the [pincast command](/guides/pincast-command) to sign and post a local event offline, with no network call to Pincast:
+
+```sh theme={null}
+PINCAST_WEBHOOK_SECRET=whsec_ZXhhbXBsZS13ZWJob29rLXNlY3JldC1ub3QtcmVhbCE= pincast webhooks sign --to http://localhost:3000/webhooks
+```
+
+Pass `--type` to pick a specific event type, such as `collect.created` or `person.deleted`.
+
+## Retries, timeouts, and turn-off
+
+* **Timeout:** each delivery attempt times out after **15 seconds**. Any `2xx` status (`200` to `299`) counts as delivered. Pincast reads at most 4 KB of your response body, so return a short response quickly.
+* **Redirects refused:** Pincast never follows `3xx` redirects. Any `300` to `399` response counts as a failed attempt with error `redirect_not_followed`.
+* **Retry schedule:** Pincast makes up to **10 attempts** over about **3 days 4 hours** (9 retries after the first failure), adding up to **10% positive jitter** to each wait. Every retry carries the same `webhook-id` and a fresh `webhook-timestamp` and `webhook-signature`.
+
+| Failed attempt | Base wait before next attempt |
+| :- | :- |
+| 1 | 1 minute (`1m`) |
+| 2 | 5 minutes (`5m`) |
+| 3 | 30 minutes (`30m`) |
+| 4 | 2 hours (`2h`) |
+| 5 | 5 hours (`5h`) |
+| 6 | 10 hours (`10h`) |
+| 7 | 14 hours (`14h`) |
+| 8 | 20 hours (`20h`) |
+| 9 | 24 hours (`24h`) |
+| 10 | Delivery marked `failed` (no further retry) |
+
+* **`Retry-After`:** if your receiver returns a valid `Retry-After` header (whole seconds or an HTTP date) longer than the scheduled jittered wait, Pincast waits that long instead, capped at **24 hours**.
+* **Immediate turn-off on `410 Gone`:** returning `410` tells Pincast to turn off the endpoint right away, mark that delivery `failed`, and drop all other pending deliveries for that endpoint.
+* **Automatic turn-off after 10 failures:** when an event fails its 10th attempt and no `2xx` response has landed on that endpoint since the event was created, Pincast turns off the endpoint and drops its remaining pending deliveries. If a newer event already succeeded on that endpoint in the meantime, only the failing delivery is marked `failed` and the endpoint stays enabled.
+* **Turn-off notice:** when Pincast turns off an endpoint automatically, a banner appears at the top of your app's **Webhooks** tab on the [dashboard](https://pincast.fm/developers/dashboard). When your app has a review contact email on file, Pincast also sends a best-effort email notice to that address.
+* **Delivery history retention:** Pincast keeps completed (`delivered`, `failed` and `dropped`) deliveries, including their signed bodies, for **30 days** in **Recent deliveries**.
+* **Re-enable when fixed:** once your receiver answers `200` again, open your app's **Webhooks** tab on the dashboard and re-enable the endpoint, then tap **Send test event** to confirm delivery.
+
+## Handling `person.deleted`
+
+When a person deletes their Pincast account, Pincast queues a `person.deleted` event inside the same database transaction that deletes Pincast's own records, for every active outside app where that person signed in or collected as a signed-in person (`actor.source` set to `logto`). Guest-only anonymous collects do not trigger `person.deleted`, and test apps receive it only for test people (`test_` ids).
+
+When your receiver gets `person.deleted`, delete every record your app holds for `data.person.id` within **30 days**. Record the `webhook-id` once your deletion is queued or finished so any retry is handled idempotently.
+
+## Event payloads
+
+Every webhook body uses the Standard Webhooks 1.0.0 envelope with three top-level fields and no top-level `id` (the event id lives in the `webhook-id` header):
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `type` | string | One of `collect.created`, `review.approved`, `review.declined`, `person.deleted` or `webhook.test`. |
+| `timestamp` | string (ISO 8601) | When Placecard queued the event. |
+| `data` | object | Event fields below. |
+
+### `collect.created`
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `data.app` | string | The app id that owns the collect. |
+| `data.mode` | `"test"` \| `"live"` | Whether the collect belongs to a test app or a live app. |
+| `data.set` | string | The set id. |
+| `data.card` | object | `{ key, type }` of the collected card. |
+| `data.parent` | object \| `null` | `{ key, first }` for the parent card held through this collect, or `null` when the card has no parent. |
+| `data.actor` | object | `{ id, source }` where `source` is `"logto"` or `"anonymous"`. |
+| `data.at` | string (ISO 8601) | When the collect happened, on your app's clock. |
+| `data.first` | boolean | `true` when this collect's time is the person's first hold of the card. |
+| `data.count` | integer | How many times this person collected the card directly (`>= 1`). |
+
+```json theme={null}
+{
+  "type": "collect.created",
+  "timestamp": "2026-11-14T15:04:05.120Z",
+  "data": {
+    "app": "demo",
+    "mode": "live",
+    "set": "central-park-trees",
+    "card": { "key": "tree:2614648", "type": "tree" },
+    "parent": { "key": "species:ginkgo", "first": true },
+    "actor": { "id": "q8n2v5x7c1z4", "source": "logto" },
+    "at": "2026-11-14T15:04:05.000Z",
+    "first": true,
+    "count": 1
+  }
+}
+```
+
+### `review.approved`
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `data.app` | string | Your live app id. |
+| `data.test_app` | string | Your paired test app id (`test-...`). |
+| `data.mode` | `"live"` | Always `"live"`. |
+| `data.state` | `"approved"` | Always `"approved"`. |
+| `data.listed` | `true` | Always `true`. |
+| `data.reviewed_at` | string (ISO 8601) | When Pincast recorded the listing decision. |
+
+```json theme={null}
+{
+  "type": "review.approved",
+  "timestamp": "2026-11-15T16:20:00.000Z",
+  "data": {
+    "app": "demo",
+    "test_app": "test-k3f7x2m4qa",
+    "mode": "live",
+    "state": "approved",
+    "listed": true,
+    "reviewed_at": "2026-11-15T16:20:00.000Z"
+  }
+}
+```
+
+### `review.declined`
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `data.app` | string | Your live app id. |
+| `data.test_app` | string | Your paired test app id (`test-...`). |
+| `data.mode` | `"live"` | Always `"live"`. |
+| `data.state` | `"declined"` | Always `"declined"`. |
+| `data.listed` | `false` | Always `false`. |
+| `data.reviewed_at` | string (ISO 8601) | When Pincast recorded the listing decision. |
+| `data.note` | string | What to fix before asking for review again (1 to 500 characters). |
+
+```json theme={null}
+{
+  "type": "review.declined",
+  "timestamp": "2026-11-15T16:20:00.000Z",
+  "data": {
+    "app": "demo",
+    "test_app": "test-k3f7x2m4qa",
+    "mode": "live",
+    "state": "declined",
+    "listed": false,
+    "reviewed_at": "2026-11-15T16:20:00.000Z",
+    "note": "Add a working privacy page address, then ask for review again."
+  }
+}
+```
+
+### `person.deleted`
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `data.app` | string | The app id receiving the deletion notice. |
+| `data.mode` | `"test"` \| `"live"` | Whether the notice is for a test app or a live app. |
+| `data.person` | object | `{ id, source }` where `id` is the deleted person's Logto id and `source` is `"logto"`. |
+| `data.deleted_at` | string (ISO 8601) | When Pincast committed the personal data deletion. |
+
+```json theme={null}
+{
+  "type": "person.deleted",
+  "timestamp": "2026-12-13T18:10:00.000Z",
+  "data": {
+    "app": "demo",
+    "mode": "live",
+    "person": { "id": "q8n2v5x7c1z4", "source": "logto" },
+    "deleted_at": "2026-12-13T18:10:00.000Z"
+  }
+}
+```
+
+### `webhook.test`
+
+| Field | Type | What it holds |
+| :- | :- | :- |
+| `data.app` | string | The app id that owns the endpoint. |
+| `data.mode` | `"test"` \| `"live"` | Whether the endpoint belongs to a test app or a live app. |
+| `data.endpoint` | string | The webhook endpoint id (`we_...`). |
+| `data.note` | string | Short confirmation message for the test delivery. |
+
+```json theme={null}
+{
+  "type": "webhook.test",
+  "timestamp": "2026-12-13T18:00:00.000Z",
+  "data": {
+    "app": "test-k3f7x2m4qa",
+    "mode": "test",
+    "endpoint": "we_a2b3c4d5e6f7g2h3j4k5m6n7p2",
+    "note": "A test event sent from the dashboard."
+  }
+}
+```
 
 
 # Introduction
