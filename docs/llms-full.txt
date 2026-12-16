@@ -807,9 +807,10 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 ### Key and address
 - Call https://api.pincast.fm/v1 from the server, with your secret or restricted key in the `X-Pincast-Key` header.
 - Read the key from the environment (`PINCAST_KEY`). It reads `pck_`, the app id, `_`, then the secret.
+- Never open, print or copy `.env`. Code reads `PINCAST_KEY` from the environment, and the `pincast` command reads `.env` itself. An agent that opens `.env` copies the key into its transcript.
 - Never put a secret or restricted key in browser code, an app bundle, a query string, a log or the repository. Browser keys (`bk_`) exist only for reading public sets (`GET /sets/{set}`) from listed web origins (in `X-Pincast-Key`, never a query string).
 - A key is a test key or a live key. A test key reaches only its own test app and writes only for test people, whose ids start `test_`, such as `test_demo`. A live key writes real data.
-- To get a test key, run `npx @pincast/cli init my-app` or `npm create pincast`, call `POST /test-apps`, or make one on the dashboard at https://pincast.fm/developers/dashboard. Both commands save the key in `.env` as `PINCAST_KEY` and never print it. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
+- To get a test key, run `npx @pincast/cli init my-app` or `npm create pincast`, or make one on the dashboard at https://pincast.fm/developers/dashboard. Both commands save the key in `.env` as `PINCAST_KEY` and never print it. A live key comes from taking the app live on the dashboard. Steps: https://docs.pincast.fm/quickstart.
 - Signed HTTPS webhooks (Standard Webhooks 1.0.0) deliver `collect.created`, `review.approved`, `review.declined`, `person.deleted` and `webhook.test` events to server endpoints added on the dashboard: https://docs.pincast.fm/guides/webhooks.
 - The card table is a public npm package, `@pincast/placecard-kit`, and it draws what your server fetched: https://docs.pincast.fm/guides/card-table. The API has eight calls: six take the app key, `GET /apps` is public, and `POST /test-apps` needs no key or account. Check the reference before calling any other path.
 
@@ -827,7 +828,7 @@ Docs: https://docs.pincast.fm. The API reference, with every call: https://docs.
 - `POST /sets/{set}/claims`: move a guest's cards to the person who just signed in.
 - `POST /people`: link a person who signed in, by their id.pincast.fm ID token.
 - `GET /apps`: the apps listed on Pincast. Public: no key, and a key sent is ignored.
-- `POST /test-apps`: make a test app and its key. No key or account. Each call makes a new app, so never send it again after a success.
+- `POST /test-apps`: make a test app and its key. No key or account. Its answer holds the key, so an agent makes test apps with `npx @pincast/cli init` instead, which saves the key without printing it. Each call makes a new app, so never send it again after a success.
 
 ### People
 - A guest: `actor.id` is the app's guest token for this device, `actor.source` is `anonymous`. Never use a guest token as a person's id.

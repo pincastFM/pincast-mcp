@@ -1,8 +1,8 @@
 {
   "url": "https://docs.pincast.fm/llms-full.txt",
-  "fetchedAt": "2026-12-15T23:17:54.481Z",
-  "bytes": 187543,
-  "sha256": "1216de759575537b60cb0f337ab2151fe82497667785cc2798da62899bc10fd6",
+  "fetchedAt": "2026-12-16T13:37:02.098Z",
+  "bytes": 187845,
+  "sha256": "16d8c6b1bff86975587d9ddaaf4301e4e1f285ee411c9db2042bae107b0c96fd",
   "userAgent": "pincast-mcp-build/0.2.2",
   "pages": 28,
   "sections": 208
